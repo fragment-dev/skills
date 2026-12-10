@@ -37,6 +37,26 @@ liabilities
    └─ pending
 ```
 
+The same structure as Schema JSON, to add to `chartOfAccounts.accounts`:
+
+```json account
+{
+  "key": "liabilities",
+  "type": "liability",
+  "children": [
+    {
+      "key": "customers",
+      "template": true,
+      "children": [
+        { "key": "available" },
+        { "key": "reserved" },
+        { "key": "pending" }
+      ]
+    }
+  ]
+}
+```
+
 Choose the nesting from the balances the product needs to query or authorize against.
 See [account structure](https://fragment.dev/skills/mcp-guides/design-methodology.md#deep-nesting-vs-flat-structures) for hierarchy choices.
 See [consistency and conditions](https://fragment.dev/skills/mcp-guides/consistency.md) for enforcing spending rules on those balances.
@@ -104,7 +124,8 @@ Ledger entries record financial events; an external system executes any payment.
 
 ## Review balances with the user
 
-Preview the account structure with `fragment print-schema` and the scenario balances with `fragment simulate-scenario`.
+In MCP, read the account tree with `export_schema` and the scenario balances with `get_balances_at_step`.
+In the CLI, preview the account structure with `fragment print-schema` and the scenario balances with `fragment simulate-scenario`.
 Show the account tree and balance output directly in the conversation:
 
 ```bash

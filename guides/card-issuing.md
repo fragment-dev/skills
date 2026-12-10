@@ -7,84 +7,241 @@ Card programs (debit or credit) follow an authorization lifecycle. Each card tra
 ## Account Structure
 
 Debit card:
+
+```text
 assets/banks/operating-account
 liabilities/user (template)
-available — spendable balance (strong consistency for postconditions)
-blocked — held by authorization, not yet captured
-liabilities/card-payables/captured — owed to card network
+  available is the spendable balance (strong consistency for postconditions)
+  blocked is held by authorization, not yet captured
+liabilities/card-payables/captured is owed to the card network
+```
 
 Credit card:
+
+```text
 assets/banks/operating-account
 assets/users (template)
-spent — current billing cycle spending
-due — amount owed after statement close
+  spent is current billing cycle spending
+  due is the amount owed after statement close
 liabilities/card-payables
-authorized
-captured
+  authorized
+  captured
+```
+
+The debit card accounts as Schema JSON. The `available` account has strong consistency:
+
+```json account
+{
+  "key": "assets",
+  "type": "asset",
+  "children": [{ "key": "banks", "children": [{ "key": "operating-account" }] }]
+}
+```
+
+```json account
+{
+  "key": "liabilities",
+  "type": "liability",
+  "children": [
+    {
+      "key": "user",
+      "template": true,
+      "children": [
+        {
+          "key": "available",
+          "consistencyConfig": { "totalBalanceUpdates": "strong" }
+        },
+        { "key": "blocked" }
+      ]
+    },
+    {
+      "key": "card-payables",
+      "children": [{ "key": "captured" }]
+    }
+  ]
+}
+```
 
 ## Entry Types
 
 ### Auth Hold (debit)
 
-Block funds in the user's available balance:
-auth_hold:
-liabilities/user:{{user_id}}/available -{{auth_amount}}
-liabilities/user:{{user_id}}/blocked {{auth_amount}}
+Block funds in the user's available balance.
+The postcondition on `available` prevents overdraft:
 
-Postcondition on available (prevents overdraft):
-account: liabilities/user:{{user_id}}/available
-postcondition: totalBalance gte "-{{overdraft_limit}}"
-currency: USD
+```json entry
+{
+  "type": "auth_hold",
+  "typeVersion": 1,
+  "conditions": [
+    {
+      "account": { "path": "liabilities/user:{{user_id}}/available" },
+      "currency": { "code": "USD" },
+      "postcondition": { "totalBalance": { "gte": "-{{overdraft_limit}}" } }
+    }
+  ],
+  "lines": [
+    {
+      "key": "available",
+      "account": { "path": "liabilities/user:{{user_id}}/available" },
+      "amount": "-{{auth_amount}}"
+    },
+    {
+      "key": "blocked",
+      "account": { "path": "liabilities/user:{{user_id}}/blocked" },
+      "amount": "{{auth_amount}}"
+    }
+  ]
+}
+```
 
 ### Auth Release
 
-Return blocked funds to available (e.g. hold expires):
-auth_release:
-liabilities/user:{{user_id}}/blocked -{{auth_amount}}
-liabilities/user:{{user_id}}/available {{auth_amount}}
+Return blocked funds to available, such as when a hold expires:
+
+```json entry
+{
+  "type": "auth_release",
+  "typeVersion": 1,
+  "lines": [
+    {
+      "key": "blocked",
+      "account": { "path": "liabilities/user:{{user_id}}/blocked" },
+      "amount": "-{{auth_amount}}"
+    },
+    {
+      "key": "available",
+      "account": { "path": "liabilities/user:{{user_id}}/available" },
+      "amount": "{{auth_amount}}"
+    }
+  ]
+}
+```
 
 ### Auth Capture (debit)
 
-Move from blocked to card-payables (merchant charges the card):
-auth_capture:
-liabilities/user:{{user_id}}/blocked -{{capture_amount}} - {{auth_adjustment_amount}}
-liabilities/card-payables/captured {{capture_amount}}
-liabilities/user:{{user_id}}/available {{auth_adjustment_amount}}
+Move funds from blocked to card-payables when the merchant charges the card.
+The `auth_adjustment_amount` handles partial captures. It returns the unused portion to available:
 
-The auth_adjustment_amount handles partial captures — returning the unused portion to available.
+```json entry
+{
+  "type": "auth_capture",
+  "typeVersion": 1,
+  "lines": [
+    {
+      "key": "blocked",
+      "account": { "path": "liabilities/user:{{user_id}}/blocked" },
+      "amount": "-{{capture_amount}} - {{auth_adjustment_amount}}"
+    },
+    {
+      "key": "captured",
+      "account": { "path": "liabilities/card-payables/captured" },
+      "amount": "{{capture_amount}}"
+    },
+    {
+      "key": "available",
+      "account": { "path": "liabilities/user:{{user_id}}/available" },
+      "amount": "{{auth_adjustment_amount}}"
+    }
+  ]
+}
+```
 
 ### Settlement
 
 Pay the card network:
-settle_capture:
-liabilities/card-payables/captured -{{settlement_amount}}
-assets/banks/operating-account -{{settlement_amount}}
+
+```json entry
+{
+  "type": "settle_capture",
+  "typeVersion": 1,
+  "lines": [
+    {
+      "key": "captured",
+      "account": { "path": "liabilities/card-payables/captured" },
+      "amount": "-{{settlement_amount}}"
+    },
+    {
+      "key": "bank",
+      "account": { "path": "assets/banks/operating-account" },
+      "amount": "-{{settlement_amount}}"
+    }
+  ]
+}
+```
 
 ### Returns
 
-initiate_return:
-liabilities/card-payables/captured -{{return_amount}}
-assets/users:{{user_id}}/spent -{{return_amount}}
+A return on a credit card reduces the user's spent balance:
 
-settle_return:
-liabilities/card-payables/captured {{settlement_amount}}
-assets/banks/operating-account {{settlement_amount}}
+```json entry
+{
+  "type": "initiate_return",
+  "typeVersion": 1,
+  "lines": [
+    {
+      "key": "captured",
+      "account": { "path": "liabilities/card-payables/captured" },
+      "amount": "-{{return_amount}}"
+    },
+    {
+      "key": "spent",
+      "account": { "path": "assets/users:{{user_id}}/spent" },
+      "amount": "-{{return_amount}}"
+    }
+  ]
+}
+```
+
+The card network then returns the funds in a settlement:
+
+```json entry
+{
+  "type": "settle_return",
+  "typeVersion": 1,
+  "lines": [
+    {
+      "key": "captured",
+      "account": { "path": "liabilities/card-payables/captured" },
+      "amount": "{{settlement_amount}}"
+    },
+    {
+      "key": "bank",
+      "account": { "path": "assets/banks/operating-account" },
+      "amount": "{{settlement_amount}}"
+    }
+  ]
+}
+```
+
+The return entry posts to `assets/users:{{user_id}}/spent`, so the credit card accounts must exist:
+
+```json account
+{
+  "key": "assets",
+  "type": "asset",
+  "children": [
+    {
+      "key": "users",
+      "template": true,
+      "children": [{ "key": "spent" }, { "key": "due" }]
+    }
+  ]
+}
+```
 
 ## Key Design Decisions
 
-1. available vs blocked: Split the user liability to distinguish spendable funds from held funds.
-2. authorized vs captured: For credit cards, track the full lifecycle. For debit cards, a simpler blocked/captured split often suffices.
-3. Postconditions: Required on the available account to prevent overspending. Needs strong consistency. See the consistency guide for all condition types (postcondition gte/eq, precondition gte/eq).
+1. `available` vs `blocked`: Split the user liability to distinguish spendable funds from held funds.
+2. `authorized` vs `captured`: For credit cards, track the full lifecycle. For debit cards, a simpler blocked/captured split often suffices.
+3. Postconditions: Required on the available account to prevent overspending. Needs strong consistency. See the consistency guide for all condition types (postcondition `gte`/`eq`, precondition `gte`/`eq`).
 4. Aggregate settlement: Card networks settle in batches. The settle entry type aggregates multiple captures.
 
-## Building with Tools
+## Build the Schema through MCP
 
-1. Create the account tree with add_account (set template: true on user accounts)
-2. Set the available account to strong consistency: set_account_consistency(availableId, "balanceUpdates", "strong")
-3. Create entry types atomically with add_entry_type including lines and conditions:
-   add_entry_type({ type: "auth_hold", lines: [...], conditions: [{
-   accountPath: "liabilities/user:{{user_id}}/available",
-   conditionType: "post", field: "totalBalance", operator: "gte",
-   amount: "-{{overdraft_limit}}", currencyCode: "USD"
-   }]})
-4. Verify with verify_schema, then test with scenarios
+1. Call `export_schema` with `source: "draft"`.
+2. Add the account tree to `chartOfAccounts.accounts`. Set `"template": true` on the user account.
+3. Set `totalBalanceUpdates` to `strong` in the `consistencyConfig` of the `available` account.
+4. Add each entry type to `ledgerEntries.types` with its `lines` and `conditions`.
+5. Send the whole document to `save_schema_draft`, then call `verify_schema`.
+6. Add a scenario to `scenes`, as in the [design methodology](https://fragment.dev/skills/mcp-guides/design-methodology.md#testing-with-scenarios), and read its balances with `get_balances_at_step`.

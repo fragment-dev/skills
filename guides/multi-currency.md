@@ -4,67 +4,192 @@
 
 ## Currency Modes
 
-Each account has a currency mode:
+Each account has a `currencyMode`:
 
-- single: Holds one currency (default). Set with set_account_currency.
-- multi: Holds any number of currencies. Each entry line specifies its own.
+- `single`: Holds one currency. This is the default. Set the currency with `currency`.
+- `multi`: Holds any number of currencies. Each entry line specifies its own.
 
-Use set_account_currency_mode to switch:
-set_account_currency_mode(accountId, "multi")
+Set both on the account in `chartOfAccounts.accounts`. A single-currency account names a built-in code or a custom currency:
 
-For single-currency accounts, set the currency:
-set_account_currency(accountId, "USD")
-set_account_currency(accountId, "CUSTOM", customCurrencyId: "AAPL")
+```json account
+{
+  "key": "assets",
+  "type": "asset",
+  "currencyMode": "multi",
+  "children": [
+    {
+      "key": "settlement",
+      "children": [{ "key": "payables" }, { "key": "receivables" }]
+    },
+    {
+      "key": "usd-cash",
+      "currencyMode": "single",
+      "currency": { "code": "USD" }
+    },
+    {
+      "key": "aapl-holdings",
+      "currencyMode": "single",
+      "currency": { "code": "CUSTOM", "customCurrencyId": "AAPL" }
+    }
+  ]
+}
+```
 
 ## Parameterized Currencies
 
-Currency codes in entry type lines can be parameterized:
+Currency codes in entry type lines can be parameterized.
+This lets the same entry type handle any currency. The caller passes the currency code as a parameter:
 
-"currency": {
-"code": "{{currency}}"
-}
-
-This lets the same entry type handle any currency. The caller passes the currency code as a parameter.
+```json snippet
+{ "currency": { "code": "{{currency}}" } }
+```
 
 ## Custom Currencies (Stocks, Crypto, Points)
 
-For non-fiat assets, use custom currencies with code "CUSTOM" and a customCurrencyId:
+For non-fiat assets, use custom currencies with the code `CUSTOM` and a `customCurrencyId`:
 
-"currency": {
-"code": "CUSTOM",
-"customCurrencyId": "{{ticker}}"
-}
+```json snippet
+{ "currency": { "code": "CUSTOM", "customCurrencyId": "{{ticker}}" } }
+```
 
-The customCurrencyId is a string identifier for the asset (e.g. "AAPL", "BTC", "loyalty-points").
+The `customCurrencyId` is a string identifier for the asset, such as `AAPL`, `BTC` or `loyalty-points`.
 
-Best practice: when creating entry type lines (via add_entry_type or add_entry_line), default to currencyCode: "{{currency}}", customCurrencyId: "{{custom_currency_id}}" so the same entry type works for both built-in and custom currencies. When posting/simulating, omit custom_currency_id for standard currencies (it is optional).
+Best practice: default entry type lines to `"code": "{{currency}}"` and `"customCurrencyId": "{{custom_currency_id}}"`, so the same entry type works for both built-in and custom currencies. When posting or simulating, omit `custom_currency_id` for standard currencies. It is optional.
 
 ## Per-Currency Balancing
 
 The balancing rule (assets - liabilities = income - expenses) applies independently per currency. A USD asset line only balances against other USD lines.
 
-Example — buying stock:
-buy_shares:
-liabilities/users:{{user_id}}/available -{{usd_amount}} (USD)
-liabilities/users:{{user_id}}/pending {{shares}} (CUSTOM:{{ticker}})
-assets/settlement/payables -{{usd_amount}} (USD)
-assets/settlement/receivables {{shares}} (CUSTOM:{{ticker}})
+Example: buying stock.
 
-USD side: -usd_amount (liability decrease) vs -usd_amount (asset decrease) -> balanced
-Stock side: +shares (liability increase) vs +shares (asset increase) -> balanced
+```json entry
+{
+  "type": "buy_shares",
+  "typeVersion": 1,
+  "lines": [
+    {
+      "key": "available",
+      "account": { "path": "liabilities/users:{{user_id}}/available" },
+      "currency": { "code": "USD" },
+      "amount": "-{{usd_amount}}"
+    },
+    {
+      "key": "pending",
+      "account": { "path": "liabilities/users:{{user_id}}/pending" },
+      "currency": { "code": "CUSTOM", "customCurrencyId": "{{ticker}}" },
+      "amount": "{{shares}}"
+    },
+    {
+      "key": "payables",
+      "account": { "path": "assets/settlement/payables" },
+      "currency": { "code": "USD" },
+      "amount": "-{{usd_amount}}"
+    },
+    {
+      "key": "receivables",
+      "account": { "path": "assets/settlement/receivables" },
+      "currency": { "code": "CUSTOM", "customCurrencyId": "{{ticker}}" },
+      "amount": "{{shares}}"
+    }
+  ]
+}
+```
+
+The USD side balances: -usd_amount (liability decrease) against -usd_amount (asset decrease).
+The stock side balances: +shares (liability increase) against +shares (asset increase).
+
+The user accounts need to hold both currencies:
+
+```json account
+{
+  "key": "liabilities",
+  "type": "liability",
+  "currencyMode": "multi",
+  "children": [
+    {
+      "key": "users",
+      "template": true,
+      "children": [{ "key": "available" }, { "key": "pending" }]
+    },
+    {
+      "key": "payables",
+      "children": [{ "key": "recipient", "template": true }]
+    }
+  ]
+}
+```
 
 ## Forex / FX Exposure Accounts
 
-When converting between currencies, use an income/fx-exposure account posted in both currencies:
+When converting between currencies, use an income `fx-exposure` account posted in both currencies.
+The receivable holds the sending amount plus the fee, so the sender currency balances:
 
-initiate_transfer:
-assets/receivables/user:{{sender_id}} {{sending_amount}} (sender_currency)
-liabilities/payables/recipient:{{id}} {{receiving_amount}} (receiving_currency)
-income/fx-exposure {{sending_amount}} (sender_currency)
-income/fx-exposure -{{receiving_amount}} (receiving_currency)
-income/transfer-fees {{fee_amount}} (sender_currency)
+```json entry
+{
+  "type": "initiate_transfer",
+  "typeVersion": 1,
+  "lines": [
+    {
+      "key": "receivable",
+      "account": { "path": "assets/receivables/user:{{sender_id}}" },
+      "currency": { "code": "{{sender_currency}}" },
+      "amount": "{{sending_amount}} + {{fee_amount}}"
+    },
+    {
+      "key": "payable",
+      "account": { "path": "liabilities/payables/recipient:{{recipient_id}}" },
+      "currency": { "code": "{{receiving_currency}}" },
+      "amount": "{{receiving_amount}}"
+    },
+    {
+      "key": "exposure-sent",
+      "account": { "path": "income/fx-exposure" },
+      "currency": { "code": "{{sender_currency}}" },
+      "amount": "{{sending_amount}}"
+    },
+    {
+      "key": "exposure-received",
+      "account": { "path": "income/fx-exposure" },
+      "currency": { "code": "{{receiving_currency}}" },
+      "amount": "-{{receiving_amount}}"
+    },
+    {
+      "key": "fees",
+      "account": { "path": "income/transfer-fees" },
+      "currency": { "code": "{{sender_currency}}" },
+      "amount": "{{fee_amount}}"
+    }
+  ]
+}
+```
 
-The fx-exposure account tracks net currency position. Its multi-currency balance equation shows the platform's exposure.
+These accounts hold the lines of the transfer:
+
+```json account
+{
+  "key": "income",
+  "type": "income",
+  "currencyMode": "multi",
+  "children": [{ "key": "fx-exposure" }, { "key": "transfer-fees" }]
+}
+```
+
+The `fx-exposure` account tracks net currency position. Its multi-currency balance equation shows the platform's exposure.
+The `receivables/user` account needs `"template": true` and `"currencyMode": "multi"`:
+
+```json account
+{
+  "key": "assets",
+  "type": "asset",
+  "children": [
+    {
+      "key": "receivables",
+      "currencyMode": "multi",
+      "children": [{ "key": "user", "template": true }]
+    }
+  ]
+}
+```
 
 ## Multi-Currency Account Queries
 
@@ -72,9 +197,12 @@ When you query a multi-currency account balance, you get a balance per currency.
 
 ## Recording Exchange Rates
 
-Fragment does not store exchange rates, but you can record the rate at time of posting as a tag on the entry type:
+Fragment does not store exchange rates, but you can record the rate at time of posting as tags on the entry type.
+Pass the rate as a parameter when posting the entry. You can then reconstruct the exact rate used for any historical entry when auditing or reporting:
 
-{key: "fx_rate", value: "{{fx_rate}}"}
-{key: "fx_rate_timestamp", value: "{{fx_rate_timestamp}}"}
-
-This lets you reconstruct the exact rate used for any historical entry when auditing or reporting. Pass the rate as a parameter when posting the entry.
+```json snippet
+[
+  { "key": "fx_rate", "value": "{{fx_rate}}" },
+  { "key": "fx_rate_timestamp", "value": "{{fx_rate_timestamp}}" }
+]
+```
