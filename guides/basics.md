@@ -309,7 +309,7 @@ The [Make Payments guide](https://fragment.dev/docs/make-payments) holds a compl
 Follow these rules when you edit the JSON:
 
 1. A pay-in needs the `settled`, `chargeback_settled`, `chargeback_countered` and `chargeback_reversed` entries. The `initiated`, `failed`, `refund_initiated` and `refund_failed` entries are optional.
-2. Add `refund_initiated` and `refund_failed` together. `verify_schema` rejects one without the other.
+2. Add `initiated` and `failed` together, and `refund_initiated` and `refund_failed` together. `verify_schema` rejects one without the other.
 3. Mark system lines with `"system"`, such as `payment_settlement_line` and `payment_fee_line`. Their amounts use fixed parameters, such as `{{settled_amount}}` and `{{fragment_fee_amount}}`.
 4. Only the `initiated` entry takes `conditions`. A condition reads `totalBalance` on an account whose `totalBalanceUpdates` is `strong`.
 5. Payment lines cannot have `tx`, `tags` or `repeated`.
