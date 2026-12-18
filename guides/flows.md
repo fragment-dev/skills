@@ -2,81 +2,312 @@
 
 # Funds Flows
 
-A flow describes the parties around your ledger and how funds move between them.
-The dashboard shows it in the Flow tab of the Schema Designer. It is experimental.
-The tab appears when `flow.entities` is not empty. The dashboard cannot edit a flow, so you edit the JSON.
+A flow connects real-world payments to entries in the user’s ledger. Use it to answer two questions.
 
-A flow has two parts:
+- Who paid whom, how much and when?
+- Which ledger accounts changed, and why?
 
-- The top-level `flow` key lists the entities: the ledger owner, senders and receivers.
-- Each scenario event can carry a `flowTransition` that moves funds between those entities.
+The center box represents the business and its ledger. Each outer box represents an external party.
 
-`verify_schema` does not check a flow. The Flow tab lists flow errors, and a person sees them there.
+```text
+Customer  ─────  Marketplace  ─────  Seller
+ sender            ledger          receiver
+```
 
-## Define the entities
+`relationship` controls placement only. A `sender` appears on the left. A `receiver` appears on the right.
+A customer stays on the left when the business refunds them. The money moves in the opposite direction.
 
-The `flow` object has `entities` and `ledgerEntity`.
+On the Schema, the Flow tab connects every declared entity to the business. In a scenario, it shows only the parties that exchange cash with the business.
 
-- `ledgerEntity` is the key of the entity that owns the chart of accounts, such as your platform.
-- Every other entity sets `relationship` to `sender` or `receiver`. Senders show on the left and receivers on the right.
-- `accounts` lists account paths whose balances the entity shows. A path must exist in `chartOfAccounts`.
-- `identityParameter` names the scenario parameter that identifies one instance, such as `customer_id` for Alice. The parameter must appear in an account path of the entity.
+| Scenario view       | What the user sees                                                                                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zoom 2, the default | The ledger accounts used in the scenario, their balances and the external parties’ names. Each step highlights the accounts it affects. Entity balances stay hidden.                                           |
+| Zoom 1              | One box per party and one for the business. Balances start at zero and track changes during the scenario. The full step list stays visible. The arrows and autoplay skip steps without external cash movement. |
 
-Each side holds at most 5 entities. Entity keys are unique. Put an instance value, such as `:{{customer_id}}`, only on template accounts.
+## How the map decides what moves
 
-## Add steps to a scenario
+`entity` identifies the external counterparty to a cash movement.
 
-A `flowTransition` has a `steps` array. Each step uses `type: "transfer"`.
-`from` and `to` each name an `entity` and can name an `account`.
-A transfer moves funds between entities or between named accounts within the ledger entity.
+For each scenario step, the map reads the entry the simulator posts. It calculates the net change across all accounts in `flow.cashAccounts`, separately for each currency.
+The sign determines the direction. The size of the change determines the amount.
 
-Every transfer must include the ledger entity. Its endpoints must differ.
-Within one entity, both endpoints must name different accounts.
-An `amount` is a nonnegative integer in minor units or a single parameter, such as `"{{amount}}"`.
-The event parameters fill the parameter. Arithmetic expressions are not supported in flow amounts.
-`currency` takes a `code`, and a `CUSTOM` code needs a `customCurrencyId`.
+| Change in listed cash accounts | What the map draws                                                 |
+| ------------------------------ | ------------------------------------------------------------------ |
+| Cash increases by $100         | $100 moves from the entity to the business.                        |
+| Cash decreases by $90          | $90 moves from the business to the entity.                         |
+| Cash stays the same            | No transfer. Zoom 2 still highlights the affected ledger accounts. |
 
-### Allocate funds within an entity
+For example, allocating $90 to a seller creates a payable. The seller receives nothing yet.
+Paying that payable reduces cash by $90. Only the payout draws a transfer to the seller.
 
-Receive funds into a named account, such as `collected`.
-Then add multiple transfers to the same event's `steps` array, one for each allocation.
-Keep `from.entity` and `to.entity` equal to the ledger entity.
-Use `from.account: "collected"` and a different `to.account` for each destination, such as `seller` and `fees`.
-Each transfer moves its own amount; together they allocate the collected funds without changing the entity's total.
-Later payouts use the matching `from.account`.
+Fragment payment fees have one special rule. They reduce the business’s cash balance but leave the customer’s transfer at the full payment amount.
 
-These account names label balances in the flow. They are separate from the chart paths in `flow.entities[].accounts`.
-Use consistent names across events. The flow tracks their balances in scenario order.
+## Confirm the entities with the user
 
-### Describe each event
+Read the user’s description, the entry types and the scenarios. Identify who actually pays the business and who receives money from it.
 
-Add a short, concise `description` to every scenario event, including events with no funds movement.
-Use one brief sentence that explains the business action, such as "Collect the premium" or "Allocate seller funds and fees".
-The Flow tab displays the event's `description`; place it beside `flowTransition`, not inside it or its steps.
-Keep the scene `name` short too.
+If the parties are unclear, ask the user directly.
 
-An event that only records an amount owed does not need a `flowTransition`.
-Describe that action, and add transfers when funds move or are allocated between named accounts.
+> Which entities pay your business or get paid by it?
 
-## Add or edit a flow
+Default to one entity per role. Use the user’s own terms, such as Customer or Clinics.
+Payments from different people or organizations can share one entity key. The box shows their combined balance.
 
-1. Call `select_project`, then `export_schema` with `source: "draft"`.
-2. Add or change the `flow` object. Every account path must exist in `chartOfAccounts`.
-3. Add a concise `description` to every event. Add transfers for funds movements and account allocations, using event parameters.
-4. Send the whole document to `save_schema_draft`.
-5. Open the Flow tab in the dashboard and step through the scenario. Read the diagnostics above the diagram.
-6. Fix errors in the JSON and save again.
+Use separate entities when the user wants to distinguish specific parties or their individual balances matter.
 
-Saving keeps `flow` and every `flowTransition`.
-A save drops a scenario event whose entry type does not exist in the Schema, together with its `flowTransition`.
+**Never mix a shared entity and individual entities for the same role in one flow.**
+Use either Customer or separate boxes for Alice and Bob. Never include all three in `flow.entities`.
+Apply that choice consistently across all scenarios in the Schema.
 
-## Example
+If two clinics pay $100 and $200, one Clinics box shows −$300.
+Separate boxes show −$100 for Clinic 1 and −$200 for Clinic 2.
 
-This marketplace Schema has a customer, the platform and a seller. The scenario has 3 events:
+Before you draw the flow, **list who pays the business and whom the business pays**. Wait for the user’s approval.
 
-1. The customer pays $100 to the platform.
-2. The platform allocates $90 to the seller account and $10 to the fees account, using two transfers.
-3. The platform pays the seller $90.
+> Clinics pay your business, and your business pays pharmacies. I’ll group all clinics in one box and all pharmacies in another. Is that correct?
+
+Give each entity a unique key and a nonblank display name. Use at most five entities on each side.
+A party that both pays and receives money needs only one box. Choose its side by its usual role.
+
+## Confirm which accounts represent cash
+
+Every account in `flow.cashAccounts` must have type `asset`, either directly or inherited from a parent.
+Use the exact path from the chart of accounts. For a bank account under `asset/`, use `asset/bank`.
+The examples below use `assets/bank` because the root key is `assets`.
+
+Read the posting paths in the entry types and payment accounting. Find where the business receives, holds and pays out money.
+Use those paths to propose `flow.cashAccounts`. Explain when the user will see cash enter and leave the business.
+
+If the user doesn’t use Fragment Payments, **ask which accounts represent cash**. Confirm your proposed list when you have one.
+
+> Do `assets/stripe-balance` and `assets/bank` both represent cash for your business?
+
+If you can’t tell, ask “Which of your accounts represent cash?” Wait for the answer before choosing paths.
+You can confirm the cash accounts and entities in the same message.
+
+With Fragment Payments, use the cash account that receives funds at settlement. Check the payment type’s `settled` entry for the exact path.
+
+- **Leave pending funds out of `flow.cashAccounts`** so the user sees money move from the entity to the business at settlement. Initiation still appears in the ledger.
+- List each exact posting path once. Listing a parent does not match postings to its children. List both only when entries post directly to both.
+- For a template account, include the instance or parameter, such as `assets/bank:{{bank_id}}`. Check that the scenario supplies the parameter.
+- Moving $75 from one listed account to another leaves total cash unchanged. Omit `entity` on that entry.
+
+For example, a delivery service collects a Fragment payment and allocates the proceeds.
+The payment settles into `assets/cash/payments`. Leave out `assets/pending-payments` and the parent account `assets/cash`.
+This scenario posts no entries directly to the parent.
+
+Add `flow` at the top level of the Schema, alongside `scenes`.
+
+```json
+{
+  "flow": {
+    "cashAccounts": [{ "path": "assets/cash/payments" }],
+    "entities": [
+      { "key": "customer", "name": "Customer", "relationship": "sender" }
+    ]
+  }
+}
+```
+
+## Assign counterparties to scenario steps
+
+Use the approved entity keys. A step can have at most one external counterparty.
+
+| Scenario data                                 | Where to put `entity`                                                                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Ordinary entry with external cash movement    | On the event, beside `entry`. This includes an opening deposit from an external party.                                    |
+| Ordinary entry without external cash movement | Omit it. This includes allocations and transfers between listed cash accounts.                                            |
+| Simulated Fragment payment                    | Set it once beside `ik` in the scenario’s `payments` array if any lifecycle event moves external cash. Otherwise omit it. |
+| Payment event                                 | Never set it here. The event inherits the counterparty through `payment.ik`.                                              |
+
+This example belongs inside one item in `scenes`. Amounts use integer minor units, so `"10000"` means $100 in USD.
+The customer pays the delivery service. Stop at allocation. It records what the business owes without paying anyone.
+
+```json
+{
+  "payments": [
+    {
+      "ik": "order-1",
+      "type": "order_payment",
+      "typeVersion": 1,
+      "entity": "customer",
+      "parameters": { "amount": "10000" }
+    }
+  ],
+  "events": [
+    {
+      "eventType": "payment",
+      "description": "The customer starts a $100 payment.",
+      "payment": { "ik": "order-1", "event": "initiated" }
+    },
+    {
+      "eventType": "payment",
+      "description": "The $100 payment settles. Fragment deducts a $3.20 fee.",
+      "payment": { "ik": "order-1", "event": "settled" }
+    },
+    {
+      "eventType": "entry",
+      "description": "The delivery service reserves $70 for the merchant, $15 for the driver and $5 for taxes.",
+      "entry": {
+        "type": "allocate_order",
+        "parameters": {
+          "amount": "10000",
+          "merchant": "7000",
+          "driver": "1500",
+          "tax": "500"
+        }
+      }
+    }
+  ]
+}
+```
+
+## Write scenario event descriptions
+
+When the Schema has a flow, give every event a nonblank `description`, including internal allocations.
+
+Describe what happens in plain language. Name the party and choose a verb that matches the payment stage.
+Include the amount when it helps. Use a second short sentence for a fee or allocation recorded in the same entry.
+
+Include an invoice or order number only when it helps distinguish payments. Write “for invoice 102.”
+Avoid bare IDs, label prefixes and dot separators.
+
+| Stage      | Description                                                                       |
+| ---------- | --------------------------------------------------------------------------------- |
+| Initiation | The customer starts an $8,000 payment for invoice 102.                            |
+| Settlement | The customer’s $8,000 payment settles into escrow. The platform earns a $160 fee. |
+| Allocation | The platform reserves $7,840 for the pharmacy.                                    |
+| Payout     | The pharmacy receives $7,840 by wire.                                             |
+
+## Trace a Fragment payment and refund
+
+**Do not add payouts when building a flow with Fragment Payments.** Payouts are not currently configurable in the flow.
+Show the collection and any internal allocation. Do not invent an outgoing entry to complete the picture.
+
+If a scenario already includes payouts, keep the existing entries. Warn the user that the map can show misleading transfers.
+For example, a payout can appear to come from a different account than the one that received the payment.
+
+In the delivery scenario above, the customer pays $100 and Fragment deducts $3.20 at settlement.
+
+| Step       | What moves between boxes                          | What the ledger shows                                                                                   |
+| ---------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Initiation | Nothing yet.                                      | Pending payments increase by $100.                                                                      |
+| Settlement | $100 moves from Customer to the delivery service. | Cash increases by $96.80. The ledger records a $3.20 Fragment fee.                                      |
+| Allocation | No transfer.                                      | The delivery service owes $70 to the merchant, $15 to the driver and $5 in taxes. Cash stays at $96.80. |
+
+Fragment marks its fee lines. The map excludes them from the customer’s transfer. It includes them in the business’s cash balance.
+Do not add Fragment as an entity. The map draws no separate transfer to Fragment. A fee-only Fragment entry needs no counterparty.
+
+For a refund, reuse the original payment’s `ik`. When `refund_initiated` reduces cash by $60, $60 moves back to Customer.
+If `refund_failed` restores the cash, the transfer reverses. Only a posted fee reversal restores the fee.
+
+## Example Fragment payment in `delivery-service-example`
+
+Use the Fragment Payments version of Delivery Service to see a collection, an allocation and a refund.
+If the project already exists, call `export_schema` with `schemaKey: "delivery-service-example"` and `source: "draft"`.
+Look for `order_payment` in `payments.types`. The ledger-only version uses ordinary entries instead.
+
+For a new example project, confirm the key with the user. Pass these arguments to `create_project` to load the complete Schema.
+
+```json
+{
+  "schemaKey": "delivery-service-example",
+  "example": "delivery-service"
+}
+```
+
+Open the Flow tab for each scenario.
+
+- **Deliver an order** shows Alice’s $100 payment at settlement. The allocation records what the business owes without moving cash.
+- **Cancel and refund an order** sends $60 back to Alice. The refund uses the original payment’s `ik`.
+- **Batch payouts for two orders** distinguishes Alice’s $100 order from Bob’s $200 order. That’s why this example uses two named customers and no shared Customer box.
+
+**Do not copy the payout steps into a new Fragment Payments flow.** Payouts are not currently configurable in the flow.
+The example already includes `pay_merchant`, `pay_driver` and `pay_tax` as ordinary ledger entries.
+Those entries reduce `assets/cash` directly. Settlement increases `assets/cash/payments`. That’s why this example lists both paths.
+
+Warn the user that these payouts can look misleading on the map. In **Deliver an order**, cash totals $96.80 after settlement.
+The $70 merchant payout reduces total cash to $26.80, but the payments account still shows $96.80.
+The payout reduces the parent account’s balance. It leaves the child account unchanged.
+
+## How to Display A Third Party Payment Processor (non Fragment) fee
+
+Follow the existing entries. Do not split a settlement or invent a fee entry to change the animation.
+
+Suppose the customer pays $100 and Stripe takes $3.20. For Stripe, use ordinary entry events. The cash postings determine what appears.
+
+| What the ledger posts                                                                                   | What the user sees                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One settlement increases listed cash by $96.80 and records a $3.20 fee.                                 | $96.80 moves from Customer to the business. Set `entity` to `customer`. The fee appears in the ledger.                                                    |
+| A collection increases listed cash by $100. A later entry pays Stripe $3.20 from listed cash.           | $100 moves from Customer to the business. Then $3.20 moves from the business to Stripe. Confirm Stripe as a `receiver` and use `stripe` on the fee event. |
+| A collection increases listed cash by $100. A later entry allocates a fee without changing listed cash. | $100 moves from Customer to the business. Zoom 2 shows the allocation. Omit `entity` on the allocation.                                                   |
+
+If both the Stripe balance and bank account count as cash, moving $96.80 between them draws no transfer.
+If the only entry records a bank deposit from Stripe, confirm Stripe as the sender. That deposit alone cannot establish the customer’s gross payment.
+
+For a $100 Fragment payment, the map shows the full $100 collection even when settlement includes the fee.
+Cash increases by $96.80. Naming a third-party fee account does not trigger this behavior.
+
+## Verify a draft
+
+`verify_schema` reads the current Schema Designer draft by `schemaKey`. It cannot check unsaved JSON.
+
+1. Call `select_project` to find the project’s `schemaKey`. For a new project, call `create_project` first.
+2. Call `export_schema` with that `schemaKey` and `source: "draft"`. Start from a fresh export so you preserve other edits.
+3. Check the proposed JSON against the approved entities, cash paths and expected movements. Send the complete Schema as `json` to `save_schema_draft`. This replaces the Designer draft and deploys nothing.
+4. Call `verify_schema` with the same `schemaKey`. Read `valid` and every item in `errors`. A successful save doesn’t guarantee a valid flow.
+5. Follow each error’s `path` and `message`. Correct the draft, save it and verify again until `valid` is `true` and `errors` is empty.
+
+If the draft cannot be exported, use `get_schema_draft` to read the latest saved JSON. Check for newer Designer edits before replacing it.
+
+| Verification message                                              | What to check                                                                                                |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| “Describe this step of the flow.”                                 | Add a description at the reported event path.                                                                |
+| “Cash account … must be an asset account.”                        | Find the asset account where the entry posts cash. Replace the reported path in `flow.cashAccounts`.         |
+| “Set entity to the external counterparty for this cash movement.” | Find the party that paid or received cash. Put its key on the entry event or simulated payment.              |
+| “Remove entity because there is no external cash movement.”       | Check the cash paths and net change before removing the key.                                                 |
+| “Cannot resolve the cash movement.”                               | Read the reason after this sentence. Check the referenced type, version, parameters, amounts and currencies. |
+
+In the marketplace example, `customer_id` selects the ledger account `liabilities/customers:{{customer_id}}`.
+The separate field `"entity": "customer"` selects the Customer box. Different customer accounts can share that box.
+
+If `customer_id` is missing, the simulator cannot post the entire entry, even without a flow.
+With a flow, verification reports that it cannot calculate a movement from the unposted entry.
+
+```json
+{
+  "valid": false,
+  "errors": [
+    {
+      "path": ["scenes", 0, "events", 0],
+      "message": "Cannot resolve the cash movement. All parameters must be filled in"
+    }
+  ]
+}
+```
+
+The path points to the first event of the first scenario. Restore `customer_id` in that event’s `entry.parameters`.
+
+After saving, call `get_scenario` with `schemaKey` to get current scenario IDs. They change on each save.
+Call `get_balances_at_step` with `schemaKey`, `scenarioId` and a one-based `stepIndex` to check the ledger balances.
+
+In the dashboard, open the scenario’s Flow tab. Compare each transfer with the user’s expected payer, recipient, amount and timing.
+If a transfer is missing, check which account received the posting. A valid flow can still omit a cash account.
+
+## Example marketplace payout
+
+This example uses ordinary ledger entries without Fragment Payments. The marketplace collects $100, earns $10 and pays the seller $90. Use a separate project if the user wants to try it.
+
+- Customer is a `sender` because the customer pays the marketplace. One Customer box represents all buyers.
+- Seller is a `receiver` because the marketplace pays the seller. The seller receives cash only at payout.
+- The marketplace owns the ledger, so it already has the center box. Its $10 fee is income.
+- `assets/bank` is the only cash account. The customer and seller liabilities track amounts owed.
+
+| Step     | Transfer                                                        | Bank balance | Customer balance | Seller balance |
+| -------- | --------------------------------------------------------------- | ------------ | ---------------- | -------------- |
+| Collect  | Customer pays the marketplace $100.                             | $100         | −$100            | $0             |
+| Allocate | No transfer. The marketplace owes the seller $90 and earns $10. | $100         | −$100            | $0             |
+| Pay out  | The marketplace pays the seller $90.                            | $10          | −$100            | $90            |
 
 ```json schema
 {
@@ -125,41 +356,21 @@ This marketplace Schema has a customer, the platform and a seller. The scenario 
     ]
   },
   "flow": {
-    "ledgerEntity": "platform",
+    "cashAccounts": [
+      {
+        "path": "assets/bank"
+      }
+    ],
     "entities": [
       {
         "key": "customer",
         "name": "Customer",
-        "relationship": "sender",
-        "identityParameter": "customer_id",
-        "accounts": [
-          {
-            "path": "liabilities/customers:{{customer_id}}"
-          }
-        ]
-      },
-      {
-        "key": "platform",
-        "name": "Marketplace",
-        "accounts": [
-          {
-            "path": "assets/bank"
-          },
-          {
-            "path": "income/fees"
-          }
-        ]
+        "relationship": "sender"
       },
       {
         "key": "seller",
         "name": "Seller",
-        "relationship": "receiver",
-        "identityParameter": "seller_id",
-        "accounts": [
-          {
-            "path": "liabilities/sellers:{{seller_id}}"
-          }
-        ]
+        "relationship": "receiver"
       }
     ]
   },
@@ -236,115 +447,47 @@ This marketplace Schema has a customer, the platform and a seller. The scenario 
   },
   "scenes": [
     {
-      "name": "Order paid and seller paid out",
+      "name": "Collect an order payment and pay the seller",
       "events": [
         {
           "eventType": "entry",
-          "description": "Collect $100 from the customer",
+          "description": "The customer pays $100 for an order.",
           "entry": {
             "type": "order_paid",
             "typeVersion": 1,
             "parameters": {
-              "customer_id": "alice",
+              "customer_id": "customer_1",
               "amount": "10000"
             }
           },
-          "flowTransition": {
-            "steps": [
-              {
-                "type": "transfer",
-                "from": {
-                  "entity": "customer"
-                },
-                "to": {
-                  "entity": "platform",
-                  "account": "collected"
-                },
-                "amount": "{{amount}}",
-                "currency": {
-                  "code": "USD"
-                }
-              }
-            ]
-          }
+          "entity": "customer"
         },
         {
           "eventType": "entry",
-          "description": "Allocate $90 to the seller and $10 to fees",
+          "description": "The marketplace owes the seller $90 and earns a $10 fee.",
           "entry": {
             "type": "order_allocated",
             "typeVersion": 1,
             "parameters": {
-              "customer_id": "alice",
-              "seller_id": "sam",
+              "customer_id": "customer_1",
+              "seller_id": "seller_1",
               "seller_amount": "9000",
               "fee": "1000"
             }
-          },
-          "flowTransition": {
-            "steps": [
-              {
-                "type": "transfer",
-                "from": {
-                  "entity": "platform",
-                  "account": "collected"
-                },
-                "to": {
-                  "entity": "platform",
-                  "account": "seller"
-                },
-                "amount": "{{seller_amount}}",
-                "currency": {
-                  "code": "USD"
-                }
-              },
-              {
-                "type": "transfer",
-                "from": {
-                  "entity": "platform",
-                  "account": "collected"
-                },
-                "to": {
-                  "entity": "platform",
-                  "account": "fees"
-                },
-                "amount": "{{fee}}",
-                "currency": {
-                  "code": "USD"
-                }
-              }
-            ]
           }
         },
         {
           "eventType": "entry",
-          "description": "Pay the seller $90",
+          "description": "The marketplace pays the seller $90.",
           "entry": {
             "type": "seller_paid",
             "typeVersion": 1,
             "parameters": {
-              "seller_id": "sam",
+              "seller_id": "seller_1",
               "amount": "9000"
             }
           },
-          "flowTransition": {
-            "steps": [
-              {
-                "type": "transfer",
-                "from": {
-                  "entity": "platform",
-                  "account": "seller"
-                },
-                "to": {
-                  "entity": "seller"
-                },
-                "amount": "{{amount}}",
-                "currency": {
-                  "code": "USD"
-                }
-              }
-            ]
-          }
+          "entity": "seller"
         }
       ]
     }
