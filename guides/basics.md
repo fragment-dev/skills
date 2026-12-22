@@ -108,21 +108,21 @@ It has two entry types and one scenario. The other guides add fragments to a Sch
       "events": [
         {
           "eventType": "entry",
-          "description": "Alice deposits $100",
+          "description": "The customer deposits $100",
           "entry": {
             "type": "customer_deposit",
             "typeVersion": 1,
-            "parameters": { "customer_id": "alice", "amount": "10000" }
+            "parameters": { "customer_id": "customer", "amount": "10000" }
           }
         },
         {
           "eventType": "entry",
-          "description": "Alice withdraws $30 and pays a $1 fee",
+          "description": "The customer withdraws $30 and pays a $1 fee",
           "entry": {
             "type": "customer_withdrawal",
             "typeVersion": 1,
             "parameters": {
-              "customer_id": "alice",
+              "customer_id": "customer",
               "amount": "3000",
               "fee": "100"
             }
@@ -301,6 +301,8 @@ A scenario is an entry in `scenes`. Each event names an entry type and supplies 
 The [scenario-testing section](https://fragment.dev/skills/mcp-guides/design-methodology.md#testing-with-scenarios) shows a full scenario and how to read its results.
 For application integration, follow the [coding-agent quickstart](https://fragment.dev/skills/quickstart.md).
 
+For a payment scenario, `verify_schema.valid` and `errors` describe the Schema and its Flow. Inspect `scenarioErrors` for individual steps, even when the schema has no Flow. A deliberately rejected refund can coexist with a valid Schema. Use `get_balances_at_step` to check that the rejection preserved balances. [Payment Scenarios](https://fragment.dev/skills/mcp-guides/payment-scenarios.md)
+
 ## Add a Payment type
 
 A Payment type defines payment-provider activity and its accounting entries. It goes into `payments.types`.
@@ -308,7 +310,7 @@ The [Make Payments guide](https://fragment.dev/docs/make-payments) holds a compl
 
 Follow these rules when you edit the JSON:
 
-1. A pay-in needs the `settled`, `chargeback_settled`, `chargeback_countered` and `chargeback_reversed` entries. The `initiated`, `failed`, `refund_initiated` and `refund_failed` entries are optional.
+1. An originated card pay-in needs the `settled`, `chargeback_settled`, `chargeback_countered` and `chargeback_reversed` entries. The `initiated`, `failed`, `refund_initiated` and `refund_failed` entries are optional.
 2. Add `initiated` and `failed` together, and `refund_initiated` and `refund_failed` together. `verify_schema` rejects one without the other.
 3. Mark system lines with `"system"`, such as `payment_settlement_line` and `payment_fee_line`. Their amounts use fixed parameters, such as `{{settled_amount}}` and `{{fragment_fee_amount}}`.
 4. Only the `initiated` entry takes `conditions`. A condition reads `totalBalance` on an account whose `totalBalanceUpdates` is `strong`.

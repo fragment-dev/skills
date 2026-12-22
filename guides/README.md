@@ -17,9 +17,10 @@ Start the ledger-design section with [Ledger Design Principles](https://fragment
 ## Fundamentals
 
 - [Ledger Fundamentals](https://fragment.dev/skills/mcp-guides/basics.md): Edit a Schema as JSON through MCP, then account types, template paths, entry types, amount expressions, scenarios, and balancing rules.
-- [Schema Design Methodology](https://fragment.dev/skills/mcp-guides/design-methodology.md): Choose one funds flow, model its accounts and entries as Schema JSON, and verify expected balances with scenarios in the CLI or MCP.
+- [Schema Design Methodology](https://fragment.dev/skills/mcp-guides/design-methodology.md): Choose Payment Types for Fragment transfers and ledger entries for external providers. Verify the resulting balances in a scenario.
 - [Starting From an Example Use-Case Schema](https://fragment.dev/skills/mcp-guides/example-schemas.md): The built-in example schemas, how to pick one for the user's business, and how to instantiate a project from it.
 - [Funds Flows](https://fragment.dev/skills/mcp-guides/flows.md): Confirm who pays whom and which accounts hold cash. Show how each scenario connects real payments to ledger entries.
+- [Payment Scenarios](https://fragment.dev/skills/mcp-guides/payment-scenarios.md): Model card collections, ACH payouts, refunds and disputes in a draft. Inspect payment state, balances and rejected steps through MCP.
 
 ## Ledger design
 

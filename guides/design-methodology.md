@@ -6,17 +6,41 @@ This guide explains how to design a Schema from scratch. Work iteratively, one f
 
 ## Work Flow-by-Flow
 
-Choose one small business event and one observable balance outcome with the user.
-For a payments flow, start with one step, such as recording the liabilities and fees from a purchase.
+Choose one small business event and one observable balance outcome with the user, such as the fees earned on a purchase.
+In a payments-enabled workspace, use Fragment Payments for collections and payouts unless the user specifies another provider. A request to pay a seller by ACH identifies a recipient and a rail. The provider is still unspecified. If payments are disabled, record the external provider’s transfers with ordinary ledger entries.
 
 1. Agree on the event, example amounts, and expected balances.
-2. Identify the accounts and entry types required for that event.
+2. In a payments-enabled workspace, choose a Payment Type for each Fragment transfer. Identify the accounts and ordinary ledger entries needed for the remaining business events.
 3. Create a scenario using concrete amounts and identifiers.
 4. Validate the Schema and simulate each meaningful step.
 5. Show the accounts, entries, and resulting balances together for review.
 
 Extend the model after the user agrees on the next flow.
 The [coding-agent quickstart](https://fragment.dev/skills/quickstart.md) defines publication and integration checkpoints.
+
+## Choose a Fragment Payment Type
+
+Define one Payment Type in `payments.types` for payments that share the same rail, direction, origin and accounting. Give it a business name in `type` and define its ledger postings in `accounting`. The examples show the `payment` field. An omitted `origin` means `originated`. If the requested direction or rail falls outside these combinations, explain the limitation.
+
+Use an originated card pay-in when your business charges a card. In the Delivery Service example, `order_payment` collects $100 from the customer. At settlement, $96.80 reaches the Payment Account and $3.20 posts as a processing fee. Refunds and disputes belong to the original payment. [Complete card pay-in definition](https://fragment.dev/docs/make-payments#payment-type)
+
+```json snippet
+{ "direction": "payin", "rails": ["card"], "amount": "{{amount}}" }
+```
+
+Use an originated ACH payout when your business sends money to a recipient’s bank account. Delivery Service uses `pay_merchant` to pay the merchant $70. At initiation, $70.68 leaves the Payment Account, including the example’s $0.68 fee. [Complete ACH payout definition](https://fragment.dev/docs/make-payments#send-a-payout)
+
+```json snippet
+{ "direction": "payout", "rails": ["ach"], "amount": "{{amount}}" }
+```
+
+Use a received ACH pay-in when a payer sends an ACH credit to your Payment Route. For example, a wholesaler sends $6,000 to pay an invoice. The sender sets the amount, so omit `amount`. The Route Type in `payments.routeTypes` handles the receipt. Reconcile it to a received Payment Type such as `invoice_payment` to clear the receivable. The scenario simulator covers the two originated types. Received ACH and reconciliation are outside its scope. [Complete Route Type and received Payment Type definitions](https://fragment.dev/docs/receive-payments)
+
+```json snippet
+{ "direction": "payin", "origin": "received", "rails": ["ach"] }
+```
+
+In the Delivery Service scenario, `allocate_order` assigns $70 to the merchant between collection and payout. That allocation changes a liability while cash stays put. In `scenes[].payments`, give the collection and payout distinct `ik` values and reference their Payment Types. Use `eventType: "payment"` for their lifecycle events and `eventType: "entry"` for `allocate_order`. [Runnable collection, allocation and payout](https://fragment.dev/skills/mcp-guides/flows.md#collect-and-distribute-one-order)
 
 ## Modeling Your Financial Relationships
 
@@ -60,7 +84,7 @@ The [balance-state principles](https://fragment.dev/skills/mcp-guides/patterns.m
 
 ## One Entry Per Product Step
 
-Post an entry for each step in your product flow that changes a balance:
+When another provider moves the money, define an entry in `ledgerEntries.types` for each provider event that changes a balance. An external bank transfer can change balances at each of these steps.
 
 1. Customer initiates a payment. The entry moves balance from available to unsettled.
 2. You initiate the payment at your bank or provider. The entry records the outgoing transfer.
@@ -76,7 +100,7 @@ Give each step its own entry type, for these reasons:
 
 ## Naming Entry Types
 
-Entry type names are the primary way you scan the ledger, and the name is the only grouping entry types get. There are no folders. Give entries that share a purpose a common prefix so related entries read as a group:
+Entry type names are the primary way you scan the ledger, and the name is the only grouping entry types get. There are no folders. A common prefix groups entries that record an external provider’s lifecycle.
 
 card_authorization
 card_settlement
@@ -96,7 +120,7 @@ Do not add `groups` to a Schema saved through MCP. Use tags for shared business 
 
 Tags add metadata labels to individual entries. Use them to slice entries by attributes that are not part of your account structure and to tie entries from a multi-step process together under a shared value:
 
-- Payment rail: `{"key": "rail", "value": "stripe"}` or `{"key": "rail", "value": "ach"}`
+- Use `{"key": "provider", "value": "stripe"}` for the provider or `{"key": "rail", "value": "ach"}` for the rail.
 - Invoice reference: `{"key": "invoice_id", "value": "{{invoice_id}}"}` on all entries related to the same invoice
 - Product line: `{"key": "product", "value": "card"}` or `{"key": "product", "value": "transfer"}`
 - Multi-step flow: `{"key": "ach_transfer", "value": "{{transfer_id}}"}` on the initiation and settlement entry types, so the whole lifecycle is queryable as a unit
@@ -117,8 +141,8 @@ You edit the whole Schema as JSON, and [Ledger Fundamentals](https://fragment.de
 
 1. Call `select_project` to list projects, or `create_project` for an approved new project.
 2. Call `export_schema` with `source: "draft"` to read the Schema JSON.
-3. Add the accounts and entry types for the selected event to the JSON. Send the whole document to `save_schema_draft`.
-4. Call `verify_schema`. Fix errors in the JSON and save again.
+3. Add the accounts, Payment Types and ledger entry types for the selected event. Send the whole document to `save_schema_draft`.
+4. Call `verify_schema`. Fix schema or Flow errors in `errors` and save again. Check `scenarioErrors` against the outcomes the user asked to model.
 5. Add a scenario to `scenes`, save, and read its results with `get_scenario` and `get_balances_at_step`.
 6. Show the model and simulation results before you call `deploy_project`.
 
@@ -128,7 +152,7 @@ It stores an initial version, so obtain approval before creating the hosted proj
 Use the [example catalog](https://fragment.dev/skills/mcp-guides/example-schemas.md) to select relevant accounting definitions.
 For the CLI workflow, follow the canonical quickstart instead.
 
-This pair of accounts and entry types records a wallet deposit and withdrawal.
+This wallet uses an external provider for deposits and withdrawals. The following accounts and entry types record that provider’s transfers.
 The withdrawal has a postcondition that rejects an overdraft. Save them together with the scenario in the next section.
 They assume `chartOfAccounts.defaultConsistencyConfig` sets `totalBalanceUpdates` to `strong`, as in the wallet Schema in [Ledger Fundamentals](https://fragment.dev/skills/mcp-guides/basics.md#a-complete-small-schema).
 
@@ -235,29 +259,29 @@ This scenario uses the entry types above. It deposits $100, withdraws $30, then 
   "events": [
     {
       "eventType": "entry",
-      "description": "Alice deposits $100",
+      "description": "The customer deposits $100",
       "entry": {
         "type": "user_deposit",
         "typeVersion": 1,
-        "parameters": { "user_id": "alice", "amount": "10000" }
+        "parameters": { "user_id": "customer", "amount": "10000" }
       }
     },
     {
       "eventType": "entry",
-      "description": "Alice withdraws $30",
+      "description": "The customer withdraws $30",
       "entry": {
         "type": "user_withdrawal",
         "typeVersion": 1,
-        "parameters": { "user_id": "alice", "amount": "3000" }
+        "parameters": { "user_id": "customer", "amount": "3000" }
       }
     },
     {
       "eventType": "entry",
-      "description": "Alice tries to withdraw $200 and is rejected",
+      "description": "The customer tries to withdraw $200 and is rejected",
       "entry": {
         "type": "user_withdrawal",
         "typeVersion": 1,
-        "parameters": { "user_id": "alice", "amount": "20000" }
+        "parameters": { "user_id": "customer", "amount": "20000" }
       }
     }
   ]
@@ -278,13 +302,13 @@ Scenario IDs change on every save, so list them again after each save.
 Expected results for the scenario above:
 
 ```text
-Step 1: user_deposit {user_id: "alice", amount: "10000"}
--> banks/user-cash: 10000, users:alice: 10000
+Step 1: user_deposit {user_id: "customer", amount: "10000"}
+-> banks/user-cash: 10000, users:customer: 10000
 
-Step 2: user_withdrawal {user_id: "alice", amount: "3000"}
--> banks/user-cash: 7000, users:alice: 7000
+Step 2: user_withdrawal {user_id: "customer", amount: "3000"}
+-> banks/user-cash: 7000, users:customer: 7000
 
-Step 3: user_withdrawal {user_id: "alice", amount: "20000"}
+Step 3: user_withdrawal {user_id: "customer", amount: "20000"}
 -> rejected, balances stay at 7000
 ```
 
@@ -303,6 +327,12 @@ fragment simulate-scenario --path <schema-file> --scenario "<scenario-name>" --s
 Show the posting lines and balance tree in the conversation, then explain the changes.
 Review the Schema and its scenario results together before proposing publication or application changes.
 Run `fragment simulate-scenario --help` for command options.
+
+### Verify a payment scenario
+
+Agree on the external transfers, fees and any rejection the user wants to demonstrate. Put each payment, refund and dispute in the draft with its own identity. Save the entire draft with `save_schema_draft` and obtain its current scenario ID from `get_scenario`.
+
+Call `verify_schema` and compare each item in `scenarioErrors` with the intended sequence. For example, a $30 refund followed by an $80 request against a $100 order should yield `payment_refund_amount_too_large` on the $80 request. Check the payment IK, refund IK and one-based step. Call `get_balances_at_step` immediately before and at that step. Cash and liability balances should match exactly. A subsequent $20 refund should succeed and reduce each by $20. Preserve the deliberately rejected request when all these checks pass. Investigate unexpected outcomes, including blocked steps whose prerequisite failed. [Payment Scenarios](https://fragment.dev/skills/mcp-guides/payment-scenarios.md)
 
 ### What to Check
 

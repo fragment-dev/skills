@@ -56,7 +56,6 @@ Payments from different people or organizations can share one entity key. The bo
 Use separate entities when the user wants to distinguish specific parties or their individual balances matter.
 
 **Never mix a shared entity and individual entities for the same role in one flow.**
-Use either Customer or separate boxes for Alice and Bob. Never include all three in `flow.entities`.
 Apply that choice consistently across all scenarios in the Schema.
 
 If two clinics pay $100 and $200, one Clinics box shows −$300.
@@ -179,56 +178,298 @@ Avoid bare IDs, label prefixes and dot separators.
 | Allocation | The platform reserves $7,840 for the pharmacy.                                    |
 | Payout     | The pharmacy receives $7,840 by wire.                                             |
 
-## Trace a Fragment payment and refund
+## Build a payment flow
 
-**Do not add payouts when building a flow with Fragment Payments.** Payouts are not currently configurable in the flow.
-Show the collection and any internal allocation. Do not invent an outgoing entry to complete the picture.
+Use a payment declaration for each collection or payout. Put the payer or recipient’s entity on that declaration. A refund and a dispute inherit the original payment’s counterparty. Give an allocation its own ledger event. Its lines can change several liabilities while the payment account stays still.
 
-If a scenario already includes payouts, keep the existing entries. Warn the user that the map can show misleading transfers.
-For example, a payout can appear to come from a different account than the one that received the payment.
+### Shared runnable base
 
-In the delivery scenario above, the customer pays $100 and Fragment deducts $3.20 at settlement.
+The three scenarios require a payments-enabled workspace. For a new project in that workspace, call `create_project` with the agreed `schemaKey` and `"example": "delivery-service"`. This initializes version 1 with the Delivery Service Payment Types.
 
-| Step       | What moves between boxes                          | What the ledger shows                                                                                   |
-| ---------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Initiation | Nothing yet.                                      | Pending payments increase by $100.                                                                      |
-| Settlement | $100 moves from Customer to the delivery service. | Cash increases by $96.80. The ledger records a $3.20 Fragment fee.                                      |
-| Allocation | No transfer.                                      | The delivery service owes $70 to the merchant, $15 to the driver and $5 in taxes. Cash stays at $96.80. |
+To reuse an existing Delivery Service project, call `export_schema` with `source: "draft"`. Check that its chart contains `assets/cash/payments`, its ledger entry types include `allocate_order`, and its `payments.types` include `order_payment`, `pay_merchant`, `pay_driver` and `pay_tax`. Keep these definitions in the draft. If any are missing in a payments-enabled workspace, use a fresh project key for the Delivery Service example.
 
-Fragment marks its fee lines. The map excludes them from the customer’s transfer. It includes them in the business’s cash balance.
-Do not add Fragment as an entity. The map draws no separate transfer to Fragment. A fee-only Fragment entry needs no counterparty.
+If `create_project` or `deploy_project` reports “Payments are not enabled for this workspace,” use the [ledger-only marketplace payout](#example-marketplace-payout). For a new ledger-only project, pass only `schemaKey` to `create_project`. For an existing project, keep its chart and model provider transfers in `ledgerEntries.types`.
 
-For a refund, reuse the original payment’s `ik`. When `refund_initiated` reduces cash by $60, $60 moves back to Customer.
-If `refund_failed` restores the cash, the transfer reverses. Only a posted fee reversal restores the fee.
+If an existing draft has named customer entities, update their references in all retained scenarios to `customer`. Keep each payment’s `ik`. Set `flow` to the following object. Use each complete scenario below as an element of `scenes`. **Deliver an order** already exists in the base, so replace that scenario by name. Add the two new scenarios and pass the entire Schema to `save_schema_draft`. Each scenario starts with zero balances.
 
-## Example Fragment payment in `delivery-service-example`
-
-Use the Fragment Payments version of Delivery Service to see a collection, an allocation and a refund.
-If the project already exists, call `export_schema` with `schemaKey: "delivery-service-example"` and `source: "draft"`.
-Look for `order_payment` in `payments.types`. The ledger-only version uses ordinary entries instead.
-
-For a new example project, confirm the key with the user. Pass these arguments to `create_project` to load the complete Schema.
-
-```json
+```json payment-flow
 {
-  "schemaKey": "delivery-service-example",
-  "example": "delivery-service"
+  "cashAccounts": [
+    {
+      "path": "assets/cash/payments"
+    }
+  ],
+  "entities": [
+    {
+      "key": "customer",
+      "name": "Customer",
+      "relationship": "sender"
+    },
+    {
+      "key": "merchant",
+      "name": "Merchant",
+      "relationship": "receiver"
+    },
+    {
+      "key": "driver",
+      "name": "Driver",
+      "relationship": "receiver"
+    },
+    {
+      "key": "tax",
+      "name": "Tax authority",
+      "relationship": "receiver"
+    }
+  ]
 }
 ```
 
-Open the Flow tab for each scenario.
+### Collect and distribute one order
 
-- **Deliver an order** shows Alice’s $100 payment at settlement. The allocation records what the business owes without moving cash.
-- **Cancel and refund an order** sends $60 back to Alice. The refund uses the original payment’s `ik`.
-- **Batch payouts for two orders** distinguishes Alice’s $100 order from Bob’s $200 order. That’s why this example uses two named customers and no shared Customer box.
+The customer pays $100. The allocation assigns $70 to the merchant, $15 to the driver and $5 to the tax authority. The service earns $10 before fees. Each ACH declaration specifies the business’s total debit, including the fee. The recipient receives the principal at initiation.
 
-**Do not copy the payout steps into a new Fragment Payments flow.** Payouts are not currently configurable in the flow.
-The example already includes `pay_merchant`, `pay_driver` and `pay_tax` as ordinary ledger entries.
-Those entries reduce `assets/cash` directly. Settlement increases `assets/cash/payments`. That’s why this example lists both paths.
+```json payment-scene
+{
+  "name": "Deliver an order",
+  "payments": [
+    {
+      "ik": "order-1-1",
+      "type": "order_payment",
+      "typeVersion": 1,
+      "parameters": { "amount": "10000" },
+      "entity": "customer"
+    },
+    {
+      "ik": "merchant-payout-1",
+      "type": "pay_merchant",
+      "typeVersion": 1,
+      "parameters": { "amount": "7068" },
+      "entity": "merchant"
+    },
+    {
+      "ik": "driver-payout-1",
+      "type": "pay_driver",
+      "typeVersion": 1,
+      "parameters": { "amount": "1554" },
+      "entity": "driver"
+    },
+    {
+      "ik": "tax-payout-1",
+      "type": "pay_tax",
+      "typeVersion": 1,
+      "parameters": { "amount": "551" },
+      "entity": "tax"
+    }
+  ],
+  "events": [
+    {
+      "eventType": "payment",
+      "description": "The customer initiates a $100 payment",
+      "payment": { "ik": "order-1-1", "event": "initiated" }
+    },
+    {
+      "eventType": "payment",
+      "description": "Settle the payment and deduct the Fragment fee",
+      "payment": { "ik": "order-1-1", "event": "settled" }
+    },
+    {
+      "eventType": "entry",
+      "description": "Allocate funds for merchant, driver, taxes, and service fees",
+      "entry": {
+        "type": "allocate_order",
+        "parameters": {
+          "amount": "10000",
+          "merchant": "7000",
+          "driver": "1500",
+          "tax": "500"
+        }
+      }
+    },
+    {
+      "eventType": "payment",
+      "description": "Delivery Service pays the merchant $70",
+      "payment": { "ik": "merchant-payout-1", "event": "initiated" }
+    },
+    {
+      "eventType": "payment",
+      "description": "The merchant payout settles",
+      "payment": { "ik": "merchant-payout-1", "event": "settled" }
+    },
+    {
+      "eventType": "payment",
+      "description": "Delivery Service pays the driver $15",
+      "payment": { "ik": "driver-payout-1", "event": "initiated" }
+    },
+    {
+      "eventType": "payment",
+      "description": "The driver payout settles",
+      "payment": { "ik": "driver-payout-1", "event": "settled" }
+    },
+    {
+      "eventType": "payment",
+      "description": "Delivery Service pays $5 in taxes",
+      "payment": { "ik": "tax-payout-1", "event": "initiated" }
+    },
+    {
+      "eventType": "payment",
+      "description": "The tax payout settles",
+      "payment": { "ik": "tax-payout-1", "event": "settled" }
+    }
+  ]
+}
+```
 
-Warn the user that these payouts can look misleading on the map. In **Deliver an order**, cash totals $96.80 after settlement.
-The $70 merchant payout reduces total cash to $26.80, but the payments account still shows $96.80.
-The payout reduces the parent account’s balance. It leaves the child account unchanged.
+| Step                        | External transfer in Flow 1 | Payment account after the step | Other postings in Flow 2                                        |
+| --------------------------- | --------------------------- | -----------------------------: | --------------------------------------------------------------- |
+| 1. Initiate order           | —                           |                          $0.00 | Pending payments and orders payable rise $100.                  |
+| 2. Settle order             | Customer → business $100    |                         $96.80 | Clear pending payments. Record the $3.20 card fee.              |
+| 3. Allocate order           | —                           |                         $96.80 | Clear orders payable. Record the three payables and $10 income. |
+| 4. Initiate merchant payout | Business → merchant $70     |                         $26.12 | Clear $70 payable. Record a $0.68 fee.                          |
+| 5. Settle merchant payout   | —                           |                         $26.12 | Balances carry forward.                                         |
+| 6. Initiate driver payout   | Business → driver $15       |                         $10.58 | Clear $15 payable. Record a $0.54 fee.                          |
+| 7. Settle driver payout     | —                           |                         $10.58 | Balances carry forward.                                         |
+| 8. Initiate tax payout      | Business → tax authority $5 |                          $5.07 | Clear $5 payable. Record a $0.51 fee.                           |
+| 9. Settle tax payout        | —                           |                          $5.07 | All three recipient payables are zero.                          |
+
+### Return part of a payment
+
+Give each refund request its own IK. Here the second request deliberately exceeds the refundable amount. The third request can still succeed.
+
+```json payment-scene
+{
+  "name": "Partial customer refunds",
+  "payments": [
+    {
+      "ik": "refund-order",
+      "type": "order_payment",
+      "entity": "customer",
+      "parameters": { "amount": "10000" },
+      "refunds": [
+        { "ik": "first", "amount": "3000" },
+        { "ik": "too-large", "amount": "8000" },
+        { "ik": "last", "amount": "2000" }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "eventType": "payment",
+      "description": "The customer places a $100 order.",
+      "payment": { "ik": "refund-order", "event": "initiated" }
+    },
+    {
+      "eventType": "payment",
+      "description": "The customer pays $100.",
+      "payment": { "ik": "refund-order", "event": "settled" }
+    },
+    {
+      "eventType": "payment",
+      "description": "Return $30 to the customer.",
+      "payment": {
+        "ik": "refund-order",
+        "event": "refund_initiated",
+        "refundIk": "first"
+      }
+    },
+    {
+      "eventType": "payment",
+      "description": "Request another $80 with $70 left.",
+      "payment": {
+        "ik": "refund-order",
+        "event": "refund_initiated",
+        "refundIk": "too-large"
+      }
+    },
+    {
+      "eventType": "payment",
+      "description": "Return another $20 to the customer.",
+      "payment": {
+        "ik": "refund-order",
+        "event": "refund_initiated",
+        "refundIk": "last"
+      }
+    }
+  ]
+}
+```
+
+| Step                   | External transfer in Flow 1 | Payment account | Orders payable | Left to refund |
+| ---------------------- | --------------------------- | --------------: | -------------: | -------------: |
+| 1. Initiate            | —                           |           $0.00 |           $100 |              — |
+| 2. Settle              | Customer → business $100    |          $96.80 |           $100 |           $100 |
+| 3. Refund `first`      | Business → Customer $30     |          $66.80 |            $70 |            $70 |
+| 4. Request `too-large` | —                           |          $66.80 |            $70 |            $70 |
+| 5. Refund `last`       | Business → Customer $20     |          $46.80 |            $50 |            $50 |
+
+Call `verify_schema`. Expect `valid: true`, empty `errors` and a `scenarioErrors` item for step 4, payment `refund-order` and refund `too-large`. Its outcome is `rejected` and its code is `payment_refund_amount_too_large`. Call `get_balances_at_step` at steps 3, 4 and 5. Steps 3 and 4 have identical ledger balances. Step 5 lowers cash by $20. The same rule applies in a schema without Flow.
+
+### Open, contest and reverse a chargeback
+
+Use one case ID throughout the dispute. Flow 1 shows the disputed principal moving between the customer and the business. Flow 2 also shows the fee charged when the case opens, the contest fee and the contest fee credit on a win.
+
+```json payment-scene
+{
+  "name": "Contest a chargeback",
+  "payments": [
+    {
+      "ik": "disputed-order",
+      "type": "order_payment",
+      "entity": "customer",
+      "parameters": { "amount": "20000" },
+      "chargebacks": [{ "id": "case-a", "amount": "4000" }]
+    }
+  ],
+  "events": [
+    {
+      "eventType": "payment",
+      "description": "The customer places a $200 order.",
+      "payment": { "ik": "disputed-order", "event": "initiated" }
+    },
+    {
+      "eventType": "payment",
+      "description": "The customer pays $200.",
+      "payment": { "ik": "disputed-order", "event": "settled" }
+    },
+    {
+      "eventType": "payment",
+      "description": "The customer disputes $40.",
+      "payment": {
+        "ik": "disputed-order",
+        "event": "chargeback_settled",
+        "chargebackId": "case-a"
+      }
+    },
+    {
+      "eventType": "payment",
+      "description": "Contest the $40 dispute.",
+      "payment": {
+        "ik": "disputed-order",
+        "event": "chargeback_countered",
+        "chargebackId": "case-a"
+      }
+    },
+    {
+      "eventType": "payment",
+      "description": "Win the dispute and recover the $40.",
+      "payment": {
+        "ik": "disputed-order",
+        "event": "chargeback_reversed",
+        "chargebackId": "case-a"
+      }
+    }
+  ]
+}
+```
+
+| Step                | External transfer in Flow 1 | Payment account | Other postings in Flow 2                                                                  |
+| ------------------- | --------------------------- | --------------: | ----------------------------------------------------------------------------------------- |
+| 1. Initiate         | —                           |           $0.00 | Pending payments and orders payable rise $200.                                            |
+| 2. Settle           | Customer → business $200    |         $193.90 | Clear pending payments and record the $6.10 card fee.                                     |
+| 3. Open `case-a`    | Business → Customer $40     |         $138.90 | Pending payments rises $40. Chargeback fees rise $15.                                     |
+| 4. Contest `case-a` | —                           |         $123.90 | Chargeback fees rise another $15.                                                         |
+| 5. Reverse `case-a` | Customer → business $40     |         $178.90 | Clear the $40 pending balance and credit the $15 contest fee. Chargeback fees end at $15. |
+
+Click any row or focus it and press Enter to inspect that step’s balances. The pen opens the step details. Flow 1 playback visits external transfers. Flow 2 visits every step, including fee-only postings, replays and rejections. A rejected request has known zero movement. A missing amount or an unresolved cash account still needs a correction before the Flow can explain it.
 
 ## How to Display A Third Party Payment Processor (non Fragment) fee
 
@@ -255,7 +496,7 @@ Cash increases by $96.80. Naming a third-party fee account does not trigger this
 1. Call `select_project` to find the project’s `schemaKey`. For a new project, call `create_project` first.
 2. Call `export_schema` with that `schemaKey` and `source: "draft"`. Start from a fresh export so you preserve other edits.
 3. Check the proposed JSON against the approved entities, cash paths and expected movements. Send the complete Schema as `json` to `save_schema_draft`. This replaces the Designer draft and deploys nothing.
-4. Call `verify_schema` with the same `schemaKey`. Read `valid` and every item in `errors`. A successful save doesn’t guarantee a valid flow.
+4. Call `verify_schema` with the same `schemaKey`. Read `valid` and every item in `errors`. Inspect `scenarioErrors` separately for rejected, blocked or unevaluable steps. A successful save doesn’t guarantee a valid flow.
 5. Follow each error’s `path` and `message`. Correct the draft, save it and verify again until `valid` is `true` and `errors` is empty.
 
 If the draft cannot be exported, use `get_schema_draft` to read the latest saved JSON. Check for newer Designer edits before replacing it.

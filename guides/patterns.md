@@ -120,7 +120,7 @@ Use the following guides for their detailed account structures and entry example
 | Receivables, invoice payments, advances, or write-offs | [B2B Invoicing and Receivables](https://fragment.dev/skills/mcp-guides/invoicing.md) |
 | Complete schemas for different business use cases      | [Example schema catalog](https://fragment.dev/skills/mcp-guides/example-schemas.md)  |
 
-Ledger entries record financial events; an external system executes any payment.
+A Fragment [Payment Type](https://fragment.dev/skills/mcp-guides/design-methodology.md#choose-a-fragment-payment-type) defines the entries that post during its lifecycle. When another provider executes the transfer, record its events with ordinary ledger entries.
 
 ## Review balances with the user
 
