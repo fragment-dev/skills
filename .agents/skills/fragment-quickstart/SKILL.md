@@ -1,20 +1,21 @@
 ---
 name: fragment-quickstart
-description: Use when a user wants to try Fragment or start a new integration. Builds and runs a small TypeScript application that posts a Fragment ledger entry and verifies its balance, using the Fragment CLI and hosted Fragment services.
+description: Use when a user wants to try Fragment or start a new integration. Build a payment schema for card collections, refunds, chargebacks, and ACH payouts. Simulate its scenarios with the Fragment CLI and connect one flow to the user's application.
 ---
 
 # Fragment quickstart for coding agents
 
-Help the user create a working Fragment schema and ledger that model their funds flow.
-Integrate ledger entries and balance queries into their application, or build a new example with them.
+Help the user follow a payment from their customer to their business and on to the payout recipient.
+Create a Fragment schema with named scenarios that show who pays whom and how the ledger balances change.
+Connect one balance to their application. For a new project without a stack preference, build a small TypeScript example.
 Start with CLI installation and account setup so the user has working tools before choosing an integration goal.
 Then understand their company and project.
 Use the user's laptop and hosted Fragment services. No MCP connection or local dashboard is required.
 
 ## Work in small steps with the user
 
-Start with one small funds flow and one observable balance outcome.
-Keep other flows in a short “Later” list. Do not model or implement them during this first milestone.
+Start with one representative purchase. Model collection, refund, chargeback, and payout paths for that purchase.
+Choose one observable balance outcome for the first application change. Keep unrelated funds flows in a short “Later” list.
 
 Stages 2 through 5 contain required checkpoints. At each checkpoint, show the work, ask the stated question, and stop.
 End the turn and wait for the user's response before starting the next phase.
@@ -33,9 +34,8 @@ Build the reply around that decision:
 
 For a flow review, show the diagram and follow it with a check-in such as:
 
-> This records the purchase, the marketplace fee, and the amount owed to the seller.
-> Settlement and payouts remain for later.
-> Does this show the flow you'd like to start with?
+> The customer pays the marketplace. A refund sends money back to the customer, and a payout sends earnings to the seller.
+> Does this match how money moves in your business?
 
 Before sending a review reply, remove commentary about why an instruction requires you to pause.
 Do not quote or link this quickstart, name stage numbers, or cite checkpoint rules to justify waiting.
@@ -44,12 +44,12 @@ Links to the user's schema or other reviewed artifacts are useful when they help
 End each review response with the user's decision question. Place status summaries and limitations before that question.
 Describe only the work authorized for the current phase when announcing your next action.
 
-| Checkpoint     | Show the user                                                                  | Wait for                                                                    |
-| -------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| End of stage 2 | Company and project summary                                                    | Confirmation or corrections to the context                                  |
-| End of stage 3 | One small funds-flow diagram and deferred flows                                | Agreement on the flow to track first                                        |
-| End of stage 4 | The milestone, example amounts, and expected balances                          | Approval to model this scope locally                                        |
-| End of stage 5 | Account tree, entry definitions, scenario results, and proposed implementation | Approval to publish the schema, create a ledger, and change the application |
+| Checkpoint     | Show the user                                                                     | Wait for                                                                                      |
+| -------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| End of stage 2 | Company and project summary                                                       | Confirmation or corrections to the context                                                    |
+| End of stage 3 | Payment diagram with the payer, business, and payout recipient                    | Agreement on the participants and payment paths                                               |
+| End of stage 4 | Example amounts, expected balances for each path, and one application outcome     | Approval to model these scenarios locally                                                     |
+| End of stage 5 | Account tree, Payment Types, scenario flows and balances, and proposed app change | A choice to keep drafting or approval to publish, create a ledger, and change the application |
 
 Keep progress visible between checkpoints. Explain what you are about to inspect, model, or verify before running tools.
 After tool runs, show their relevant results in your response and explain what they establish.
@@ -63,13 +63,14 @@ Link to the specific page or section. Local reference copies do not replace publ
 
 Before starting setup, show the user this brief introduction:
 
-> This quickstart will install the Fragment CLI and set up a Fragment account for you. Then we'll model and simulate your funds flow and create a working schema and ledger. Finally, we'll connect ledger accounting to your app or a new example.
+> We'll set up the Fragment CLI and your account, then model a customer payment, a refund, a chargeback, and a payout. You'll see where the money goes in each scenario before we publish the schema and connect a balance to your app.
 
 ## 1. Set up the CLI and Fragment account
 
 Goal: leave the user with an installed CLI, a Fragment account and ledger workspace, and verified API credentials.
 Complete this stage before company discovery or application changes.
-Use a workspace that supports the ledger product. No Payments-specific region restriction applies to this quickstart.
+Use a workspace in `us-west-2` to publish and test the payment schema. Only workspaces in that region have payments enabled.
+When someone signs up for the first time with no existing workspace, Fragment creates a sandbox there with a name ending in `-workspace`, such as `acme-workspace`.
 
 Run the setup commands yourself through your terminal tool, including installation, credential checks, and browser login.
 The user handles browser sign-in, account creation, and authorization approval.
@@ -88,9 +89,8 @@ Follow the installer's output for prerequisites and the executable path.
 
 Update an outdated published CLI with `fragment update`.
 Keep an explicitly supplied development CLI and environment instead of replacing them.
-Check credentials with `fragment login --test` without printing credential files.
-If credentials work, use that workspace unless the user requests another.
-Otherwise run:
+Run `fragment login --test` to check whether this computer already has a working CLI connection. If it does, check the region in the saved API URL without printing the credential file.
+Use that connection if it belongs to the user's intended `us-west-2` sandbox. Otherwise, start browser login and use the user's sandbox in that region.
 
 ```bash
 fragment login --browser
@@ -106,12 +106,12 @@ If the environment cannot grant those permissions, explain that limitation befor
 Start browser login in a persistent terminal session. Show the browser link and keep the process running during sign-in.
 Poll or resume that session to receive the callback and finish login after the user approves in the browser.
 Do not stop the login process while waiting or ask the user to start a second copy.
-New users complete account and workspace setup in the dashboard before approving API-client creation.
-Browser login provisions the API client and saves its credentials automatically after approval.
+During browser login, select the existing sandbox if prompted. If signup just created a workspace, continue with it.
+After the user approves access, browser login creates an API client for that workspace and saves the connection on this computer.
 The dashboard discovers the regional authorization service after workspace selection.
 Do not pass `--workspace` for a new user. For a known workspace, pass `--workspace <workspace-id>`.
 The browser and CLI must run on the same machine for the callback to work.
-If login expires, rerun browser login; completed signup and workspace creation remain available.
+If login expires, rerun browser login for the same workspace.
 
 The CLI saves credentials in `${FRAGMENT_PATH:-$HOME/.fragment}/auth.json`.
 Read credentials from application code or the project's secret configuration; never print them in agent output.
@@ -148,6 +148,13 @@ Reuse the project's language and conventions. Do not create a separate demo proj
 For a new project, ask about stack preferences only when the supplied context does not establish them.
 Wait to create the project until the first ledger integration goal is chosen.
 
+Run the installer from the project root unless this project already has `fragment-quickstart` for your coding agent.
+For a new project, run it when you create the directory. If prompted, select your current coding agent and project scope.
+
+```bash
+npx skills add fragment-dev/skills
+```
+
 Finish this stage with a short summary of:
 
 - What the company does and who pays for its product or service.
@@ -161,21 +168,19 @@ Use the confirmed context to guide later questions and implementation choices.
 
 ## 3. Propose the first funds flow
 
-Goal: identify one useful funds flow to track with minimal questioning.
+Goal: agree on who pays the business, who receives payouts, and what happens when a payment is refunded or disputed.
 
 Use the gathered context to propose a likely first funds flow in the user's business terms.
 If the context does not establish a flow, ask:
 
 > What's the first funds flow you'd like Fragment to help track?
 
-Propose the smallest useful slice of the business's funds flow, usually one event and the balance it changes.
-Include related steps only when they are necessary to explain that result.
-For a marketplace, start with recording one purchase, its fee, and the seller amount owed.
-Defer settlement, withdrawals, refunds, and other flows unless the user chooses one of them as the first goal.
-Summarize deferred flows in the “Later” list without designing their accounts or entry types.
-Keep existing payment providers and checkout behavior.
-If no provider exists, model the financial events without adding payment execution to this quickstart.
-Label who executes each movement in the diagram. Explain that ledger entries record events and do not send money.
+Trace one card payment through settlement and an ACH payout.
+Show a refund and a chargeback as alternative paths after settlement.
+Use the user's names for the parties. Identify who executes each movement and which asset account holds the cash.
+If Fragment Payments handles all the money movement in this flow, list only the Fragment Payment Account in `flow.cashAccounts`.
+If the business also tracks cash held at a bank or another processor, include those cash accounts too.
+Keep existing payment providers and checkout behavior when choosing the application change. Local scenarios simulate the movements.
 
 After their response, ask one focused follow-up only when the answer changes the integration approach.
 For example:
@@ -196,16 +201,18 @@ Split large flows into separate payment, availability, and payout diagrams when 
 Use a vertical layout when a horizontal diagram would be too wide.
 Update the diagram when the user clarifies the flow.
 
-For example, a booking business might start with this business flow:
+For example, a booking marketplace could show these paths across its scenarios.
 
 ```text
-[Customer] -- pays for a booking --> [Business]
+[Customer]    -- card payment --------> [Marketplace]
+[Marketplace] -- refund or chargeback -> [Customer]
+[Marketplace] -- ACH payout ----------> [Provider]
 ```
 
 Adapt the diagram to the user's business. Do not add fees, transfers, or settlement timing without supporting context.
 Below the diagram, explain which ledger entries record the events and which balances the user can inspect.
 Finish this stage with the business event to support and any unresolved assumption that blocks it.
-Checkpoint: show the proposed diagram and ask “Shall we track this small flow first and leave the others for later?”
+Checkpoint: show the proposed diagram and ask “Does this match who pays you, who receives payouts, and who gets money back?”
 End the turn and wait. Do not create schema files yet.
 
 ## 4. Agree on the first integration goal
@@ -213,20 +220,9 @@ End the turn and wait. Do not create schema files yet.
 Goal: choose a small, observable outcome in the user's application.
 
 Read the [Ledger overview](https://fragment.dev/api-reference/ledger-overview) before recommending an implementation approach.
-Recommend the ledger events and balances that make the flow observable:
-Choose the relevant outcome; these examples are not a checklist of flows to implement.
-
-| Business event or question                   | Ledger behavior                                        |
-| -------------------------------------------- | ------------------------------------------------------ |
-| A payment is collected or a transfer settles | Post an entry for the confirmed event                  |
-| A marketplace charges a fee                  | Record the fee and the amount owed to the seller       |
-| Funds become available to withdraw           | Move the amount between pending and available accounts |
-| A seller withdraws funds                     | Record the external payout and reduce the amount owed  |
-| The user needs to see what remains           | Query the relevant ledger account balances             |
-
-Explain the recommendation in business terms before introducing account types or entry configuration.
-Agree on the accounting coverage and which external systems provide the events.
-Use only the events needed for the selected balance outcome. Keep the deferred flows outside this milestone.
+Agree on example amounts and expected balances for each scenario.
+Include fees, how much of the purchase remains refundable, and how much the recipient receives.
+Choose one result to expose in the application.
 
 Describe the milestone in one or two sentences. For a booking application, it could be:
 
@@ -235,22 +231,14 @@ Describe the milestone in one or two sentences. For a booking application, it co
 
 Identify the existing screens, routes, or jobs involved. For a new project, propose a stack and application structure that supports this outcome.
 Resolve business assumptions that affect the milestone, and invite the user to correct the proposed goal.
-Use one example transaction to establish the expected application behavior and financial result.
 Keep the updated flow diagram visible when explaining these choices.
-State the example amount, any known fees, and expected balances before proposing schema details.
-Checkpoint: ask “Should I model this milestone locally using these amounts and expected balances?” End the turn and wait.
-Approval here permits creating and simulating the local schema and scenario together. It does not permit publication or application changes.
+Checkpoint: ask “Should I model these payment scenarios locally using these amounts and expected balances?” End the turn and wait.
+Approval here covers the local schema, Flow, and simulations. Publication and application changes follow the stage 5 review.
 
 ## 5. Model and simulate the funds flow
 
-Goal: review a local schema together with a simulated scenario that demonstrates the agreed funds flow.
-
-Model only the milestone agreed in stage 4. Do not expand it to cover the whole business.
-Represent its financial events with ordinary ledger entry types and scenario entry events.
-Explain that the schema describes accounting rules and that simulation does not send money.
-If starting directly at this stage, confirm the small scope and expected balances before creating the model.
-Build, validate, and simulate the schema and scenario as one stage, then request review of the combined result.
-Keep progress visible throughout. Do not require a separate schema approval before creating or simulating its scenario.
+Build the local schema and its scenarios together. Use the parties, amounts, and expected balances agreed in stage 4.
+If starting here, confirm those details first. Keep application changes for the integration stage.
 
 ### Reference guides
 
@@ -271,80 +259,126 @@ These guides include MCP tool examples; apply their accounting concepts using th
 - [Revenue recognition](https://fragment.dev/skills/mcp-guides/revenue-recognition.md): Pending and earned revenue, with periodic revenue sweeps.
 - [CLI manual](https://fragment.dev/api-reference/ledger-cli-commands): Installation, authentication, and command options.
 
-### Build and simulate the schema
+### Define the Payment Types
 
-For a new schema, download the [minimal schema example](https://fragment.dev/quickstart-schema.json) directly into the project's chosen schema file.
-Use this exact URL rather than searching the web for a blank schema. Do not use the deprecated `fragment init` command.
-The example includes accounts, an entry type, and a scenario. Adapt them together to the approved milestone.
-Remove unrelated example definitions. If a schema already exists, read and update it instead of replacing it.
-Keep the user's agreed amounts and fees; sample values are not business requirements.
-The account tree belongs in `chartOfAccounts.accounts`, and entry definitions belong in `ledgerEntries.types`.
-Scenarios belong in `scenes`; each entry event uses `eventType: "entry"` and an `entry` object.
-Read the relevant design guides for account templates and other features the selected flow actually needs.
-
-Create or update the schema file using the project's conventions and the ledger-design references.
-Preserve existing schema definitions that the selected flow does not change.
-Configure only the accounts and entry types required for the selected milestone.
-Use template schemas as references; do not import unrelated flows or optional features into the initial model.
-Add a named scenario to the schema's `scenes` array that represents the agreed flow.
-Use entry events for every scenario step. Do not add Payment Types or payment scenario events.
-Choose representative amounts and identifiers from the established context, and label assumptions.
-Store amounts as integer minor units expressed as strings.
-Keep application code, SDK installation, and new-project scaffolding for the integration stage.
-
-Validate the schema:
+For a new schema, download the [Delivery Service payments schema](https://fragment.dev/schemas/delivery-service.json) to the project's chosen file, such as `./fragment.jsonc`.
+Its `order_payment` Payment Type collects a card payment. The `allocate_order` entry splits the proceeds, and ACH payouts pay the merchant, driver, and tax authority.
+Try the starter's complete order before adapting it to the user's business.
 
 ```bash
-fragment verify-schema --path <schema-file>
+fragment simulate-scenario --path ./fragment.jsonc --scenario "Deliver an order" --step 9
 ```
 
-Report whether validation succeeded. If it failed, show the relevant errors and explain the correction before retrying.
+Set the new file's `key` to the project's schema key. Adapt the starter's accounts, Payment Types, Flow, and scenarios to the agreed payment model.
+If the user already has a schema, edit it in place and use the starter as a reference.
+For new Payment Types in this example, set `payment.amount` to `"{{amount}}"` and pass `amount` in the parameters for both scenarios and `createPayment`.
 
-Whenever the user needs to see schema details, use the CLI's pretty-print command:
+1. In `chartOfAccounts.accounts`, set `payment.enabled` to `true` on one strongly consistent, single-currency USD asset account. Use an active leaf account outside any account template. Add accounts for the obligations and fees the user wants to track.
+2. In `payments.types`, define a card pay-in with `payment.direction` set to `"payin"` and `payment.rails` set to `["card"]`. In `accounting`, define `settled` and the refund pair `refund_initiated` and `refund_failed`. Add `chargeback_settled`, `chargeback_countered`, and `chargeback_reversed` for disputes. The examples below track pending payments, so define `initiated` and its reversal, `failed`, together. [Card Payment Type and posting lines](https://fragment.dev/docs/make-payments#payment-type)
+3. Define a separate ACH Payment Type with `payment.direction` set to `"payout"` and `payment.rails` set to `["ach"]`. Configure `initiated`, `failed`, and `returned`. Add `settled` when settlement changes a balance. [Payout Payment Type and posting lines](https://fragment.dev/docs/make-payments#send-a-payout)
+4. For both Payment Types, keep the documented system lines on the Payment Account. Balance each entry against the user's accounts. Use `ledgerEntries.types` for internal allocations and transfers executed by an external provider.
+
+### Create scenarios with Flow
+
+The top-level `flow` alongside `scenes` defines the diagram shared by all scenarios. Adapt its cash accounts and entities to the user's flow.
+Use the exact asset account paths where cash moves. In this marketplace example, cash enters the Payment Account at settlement.
+Give each external party a unique key, a display name, and a `sender` or `receiver` relationship. [Funds Flows](https://fragment.dev/skills/mcp-guides/flows.md)
+
+```json
+{
+  "flow": {
+    "cashAccounts": [{ "path": "assets/cash/payments" }],
+    "entities": [
+      { "key": "customer", "name": "Customer", "relationship": "sender" },
+      { "key": "seller", "name": "Seller", "relationship": "receiver" }
+    ]
+  }
+}
+```
+
+Give each scenario in `scenes` a unique name and its own funding steps. Every scenario starts at zero.
+Declare each payment once in `scenes[].payments` with its `ik`, `type`, and `parameters`. Use distinct payment keys and express amounts as integer minor units in strings.
+Set `entity` on the payment declaration to the payer's or recipient's key. Its lifecycle events inherit the counterparty. [Payment Scenarios](https://fragment.dev/skills/mcp-guides/payment-scenarios.md)
+
+Write `scenes[].events` in execution order. Give every event a plain-language `description`.
+A lifecycle event uses `eventType: "payment"` and a `payment` object with the declared `ik` and `event`.
+For `eventType: "entry"`, supply an `entry` object. Set `entity` on that event only when cash moves externally.
+
+- `Collect and pay out`. Initiate and settle a card payment, then allocate the seller's share with an entry event. Initiate and settle a separate ACH payout to the seller. Fund the full payout debit, including its fee.
+- `Refund part of an order`. Initiate and settle a card payment with `ik: "order-1"`. Declare `refunds: [{ "ik": "refund-1", "amount": "3000" }]` on that payment. Keep the refund within both the unrefunded amount and the available cash.
+- `Contest a chargeback`. Initiate and settle a fresh card payment. Declare `chargebacks: [{ "id": "case-1", "amount": "4000" }]` on it. Use the same `chargebackId` in `chargeback_settled`, `chargeback_countered`, and `chargeback_reversed` to show the case opening, the contest fee, and a win.
+
+For a $100 pay-in with a $3.20 collection fee, settlement leaves $96.80 in the Payment Account.
+This refund event returns $30 to the customer, leaving $66.80 in cash and $70 of the purchase unrefunded.
+
+```json
+{
+  "eventType": "payment",
+  "description": "Return $30 of the order to the customer.",
+  "payment": {
+    "ik": "order-1",
+    "event": "refund_initiated",
+    "refundIk": "refund-1"
+  }
+}
+```
+
+### Validate the schema and every scenario with the CLI
+
+Run the commands against the user's local file, shown here as `./fragment.jsonc`. First check the schema and its Payment Type definitions.
 
 ```bash
-fragment print-schema --path <schema-file>
+fragment verify-schema --path ./fragment.jsonc --json
 ```
 
-Use `--account <account-name-or-path>` or `--entry <entry-name>` to focus on a single account or entry.
-These flags are mutually exclusive. Omit both for the full chart of accounts and entry overview.
-Display the command's Markdown output directly in the conversation alongside the funds-flow diagram when relevant.
-Use this view when explaining the schema or reviewing changes with the user.
-Always show the draft account tree and entry overview here, even when the user has not requested schema details.
-Before presenting it, confirm the printer includes every intended account, entry type, and posting line.
-A successful validation command alone does not establish that the file contains the intended model.
-If entries or lines are missing, correct the schema structure and rerun validation and printing before requesting review.
-Explain how each entry changes the balances in the agreed example.
-Show the local schema file path alongside its scenario results. Keep modeling local until the publication checkpoint is approved.
-
-Simulate the scenario with the CLI before requesting review of the model:
+Require `success: true`. If validation fails, show the relevant error, correct the file, and rerun the command. Print the account tree and ordinary ledger entries for review.
 
 ```bash
-fragment simulate-scenario --path <schema-file> --scenario "<scenario-name>" --step 1
+fragment print-schema --path ./fragment.jsonc
 ```
 
-Steps start at 1; step 0 is not allowed.
-Run through the final step, inspecting intermediate steps where the movement or ownership of money changes.
-Show the CLI output directly in the conversation, including the selected entry, posting lines, and account balance tree.
-After each meaningful step, show its output and explain the balance changes before moving to the next step.
-Do not silently run every step and report only that simulation passed.
-Keep the funds-flow diagram alongside the simulation and update it when the model changes.
-Explain each meaningful step in business terms: who holds the money, who is owed, and what remains available.
-Check the resulting balances against the expected outcome, including configured fees and amounts owed to each participant.
+Use `--account <account-name-or-path>` or `--entry <entry-name>` to focus on one account or ordinary entry. Show the printer's Markdown output. Review the Payment Types in the file and their posting lines in the simulation.
 
-If validation or simulation fails, fix the schema or scenario and rerun the affected steps.
-Ask only about unresolved assumptions that affect the selected goal.
-Treat simulation results as an accounting preview; verify posted entries and queried balances against it during integration.
-Review the account tree and entry definitions alongside the scenario, intermediate balances, and expected-versus-actual comparison.
-Explain how the scenario demonstrates the schema's rules and finish with the schema and ledger you propose to publish.
+For every scenario, run `simulate-scenario` from step 1 through its last event. Use the exact scenario name from the file. For the sequences above, these commands show the final steps.
+
+```bash
+fragment simulate-scenario --path ./fragment.jsonc --scenario "Collect and pay out" --step 5
+fragment simulate-scenario --path ./fragment.jsonc --scenario "Refund part of an order" --step 3
+fragment simulate-scenario --path ./fragment.jsonc --scenario "Contest a chargeback" --step 5
+```
+
+Read the simulation output even when the command exits successfully. The CLI prints a code and reason under a rejected, blocked, or unevaluable step.
+The designer's `verify_schema` reports these execution diagnostics in `scenarioErrors`. Require zero such errors in every ordinary scenario.
+The `chargeback_lost` outcome is valid and posts zero additional lines.
+
+Create a separately named negative scenario only when the goal is to demonstrate an invalid request.
+State the expected step and code before running it. For example, request another $80 at step 4 after the $30 refund.
+Expect only `payment_refund_amount_too_large` on that request and identical balances at steps 3 and 4.
+Fix every unexpected diagnostic and rerun schema verification and the affected simulations.
+
+Show the local file path and the CLI posting lines and balances for each meaningful step.
+Match the simulated cash postings to `flow.cashAccounts` and each counterparty key to `flow.entities`.
+Show the user who paid whom and compare the principal, fees, and balances with their expected amounts.
+
 Describe the application changes you propose and identify the workspace where you will publish.
 If the workspace is unverified, say so instead of inventing an identity or link.
-Checkpoint: ask “Shall I publish this schema, create the ledger, and connect this milestone to your application?”
+Checkpoint: ask “Would you like to keep editing a shared draft, or publish this schema, create the ledger, and connect it to your application?”
 When hosted execution is unavailable, describe the proposed next steps and ask for review of the results and next-step choice.
 For example: “Do these balances look right, and would you like to plan publishing this model in your workspace?”
 Keep this review question even when the current session can only model locally.
-End the turn and wait. Do not publish, create hosted resources, install SDKs, or change application code before this response.
-Carry only the approved schema, scenario, and implementation scope into the next stage.
+End the turn and wait for the user's choice. Continue to implementation once they approve publication and application changes.
+
+### Keep editing a draft
+
+If the user chooses a shared draft, run the file watcher in the selected workspace. Start it with the full schema file, even when only a scenario or the Flow needs editing.
+
+```bash
+fragment save-schema-draft --path ./fragment.jsonc --watch
+```
+
+The watcher saves the file to draft history immediately and after edits. Each save replaces the whole draft in the Schema Designer.
+Edit the watched file and use `Ctrl+C` to stop the watcher. Rerun local validation and the affected scenarios before review.
+When the user approves a new version, publish it with `fragment store-schema` in the next stage. [CLI file watcher](https://fragment.dev/api-reference/cli#save-schema-draft)
 
 ## 6. Implement and verify the agreed goal
 
@@ -357,7 +391,7 @@ For a new project, create the agreed application without overwriting existing fi
 
 ### Publish the schema and create the ledger
 
-Use the schema validated during simulation.
+Use the reviewed file, including its `flow` and `scenes`, in the approved Payments-enabled sandbox workspace.
 Store it with `fragment store-schema --path <schema-file>`.
 Create the ledger with `fragment create-ledger --schema <schema-file> --name "<ledger-name>" --ik <stable-ledger-key>`.
 Inspect command help before running commands and use stable idempotency keys when retrying resource creation.
@@ -368,23 +402,20 @@ Separate schema and ledger setup from application requests.
 
 Generate operations with `fragment gen-graphql --path <schema-file> --output <queries-file>`.
 Follow the SDK documentation for the project's language to generate its client.
-Connect ledger entry posting to the relevant backend routes, jobs, or trusted provider events.
+For a Fragment payment, use the Payment Type from the reviewed schema. Fragment posts its lifecycle entries automatically.
+Connect ordinary ledger entries, such as a seller allocation, to the relevant backend route or job.
 Use stable provider or business identifiers for idempotency so retries do not duplicate accounting.
 Amounts are integer minor units expressed as strings. Use the currency precision configured in the schema.
 Query account balances from Fragment and display them in the relevant application screens when applicable.
 Keep credentials on the server.
 
-Preserve the distinction between recording a financial event and executing a payment.
-Record actual collections, settlement, and payouts from trusted confirmations when a payment provider is connected.
-If no provider exists, expose clearly labeled test actions that post example ledger entries without moving money.
-Use those actions to exercise the ledger integration. Do not build payment execution as part of this quickstart.
-Preserve any modeled request, reservation, failure, and return accounting.
+Exercise only the approved application flow. Use sandbox payments for Fragment and trusted test confirmations for transfers handled by an existing provider.
+Keep refunds, disputes, and payouts in simulation when the application milestone only needs a balance view.
 
 ### Verify the result
 
 Run the project's relevant checks and exercise the agreed transaction flow against the hosted ledger.
-For an existing integration, use test events or a provider's sandbox confirmations.
-For a new example, use the explicitly labeled test actions.
+For a new example, label test actions so the user can repeat the agreed flow.
 Verify the posted entry identifiers and queried account balances against the simulated outcome.
 Check intermediate balances when funds change ownership or availability.
 Repeat the same event and verify idempotency prevents duplicate entries or balance changes.
@@ -400,6 +431,6 @@ If a step fails, report the failing operation without printing secrets or claimi
 Goal: extend the ledger integration based on the user's product needs.
 
 Summarize what now works and update the flow diagram to show the implemented portion.
-Recommend one useful next capability, such as refunds accounting, payout reservations, reconciliation, or another balance view.
+Recommend one useful next capability, such as exposing the refundable amount, tracking a disputed payment, or showing the recipient's payout.
 Ask whether the user wants that next step or another funds flow.
 Continue with one flow at a time.
