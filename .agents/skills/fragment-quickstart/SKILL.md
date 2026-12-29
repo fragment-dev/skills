@@ -7,7 +7,7 @@ description: Use when a user wants to try Fragment or start a new integration. B
 
 Help the user follow a payment from their customer to their business and on to the payout recipient.
 Create a Fragment schema with named scenarios that show who pays whom and how the ledger balances change.
-Connect one balance to their application. For a new project without a stack preference, build a small TypeScript example.
+Show one balance in the user's app or on a standalone checkout page.
 Start with CLI installation and account setup so the user has working tools before choosing an integration goal.
 Then understand their company and project.
 Use the user's laptop and hosted Fragment services. No MCP connection or local dashboard is required.
@@ -63,7 +63,7 @@ Link to the specific page or section. Local reference copies do not replace publ
 
 Before starting setup, show the user this brief introduction:
 
-> We'll set up the Fragment CLI and your account, then model a customer payment, a refund, a chargeback, and a payout. You'll see where the money goes in each scenario before we publish the schema and connect a balance to your app.
+> We'll set up the Fragment CLI and your account, then model a customer payment, a refund, a chargeback, and a payout. Once you approve the model, we'll publish the schema, make a sandbox payment, and check the balance. We can use your app or build a small React checkout page for you.
 
 ## 1. Set up the CLI and Fragment account
 
@@ -130,7 +130,7 @@ Goal: establish shared context for choosing the first funds flow to track.
 Start with these questions together:
 
 > Can you share your company website and any documents you'd like me to use?
-> Does this folder contain the repository you want to integrate with, or are we starting a new project?
+> Is there an app you'd like to integrate, or would you like me to build a small React checkout page?
 
 The website and documents are optional. Continue with the information the user provides.
 Read the supplied sources to understand the product, its customers, and how money moves through their business.
@@ -144,9 +144,8 @@ Look for:
 - Existing payment integrations and order, invoice, or customer models.
 - Configuration conventions and relevant tests, without printing secrets.
 
-Reuse the project's language and conventions. Do not create a separate demo project for an existing integration.
-For a new project, ask about stack preferences only when the supplied context does not establish them.
-Wait to create the project until the first ledger integration goal is chosen.
+For an existing app, reuse the project's language and conventions. Check whether its frontend meets the [Payment Elements React requirements](https://fragment.dev/docs/call-the-api#embed-ui).
+Wait to build the checkout until the user approves implementation in stage 5.
 
 Run the installer from the project root unless this project already has `fragment-quickstart` for your coding agent.
 For a new project, run it when you create the directory. If prompted, select your current coding agent and project scope.
@@ -180,7 +179,10 @@ Show a refund and a chargeback as alternative paths after settlement.
 Use the user's names for the parties. Identify who executes each movement and which asset account holds the cash.
 If Fragment Payments handles all the money movement in this flow, list only the Fragment Payment Account in `flow.cashAccounts`.
 If the business also tracks cash held at a bank or another processor, include those cash accounts too.
-Keep existing payment providers and checkout behavior when choosing the application change. Local scenarios simulate the movements.
+Local scenarios simulate these movements.
+
+If the app already uses Stripe or another payment provider, propose a separate sandbox checkout in the same app so the user can try Fragment Payments alongside their existing checkout.
+Replace the existing checkout only if the user explicitly asks to migrate it to Fragment.
 
 After their response, ask one focused follow-up only when the answer changes the integration approach.
 For example:
@@ -217,19 +219,20 @@ End the turn and wait. Do not create schema files yet.
 
 ## 4. Agree on the first integration goal
 
-Goal: choose a small, observable outcome in the user's application.
+Agree on one sandbox card payment through [Fragment Checkout](https://fragment.dev/docs/make-payments#embed-checkout).
+For a prototype, agree on a new page such as `/sandbox/checkout`. For a requested migration, agree on which existing checkout to update.
+If the user has no app or its frontend cannot mount Payment Elements, propose a small standalone React checkout page in TypeScript.
+Agree on the backend route that will create the Payment and which balance the user will see after the payment settles.
 
-Read the [Ledger overview](https://fragment.dev/api-reference/ledger-overview) before recommending an implementation approach.
 Agree on example amounts and expected balances for each scenario.
 Include fees, how much of the purchase remains refundable, and how much the recipient receives.
-Choose one result to expose in the application.
+Plan to verify the Payment ID, its `settled` status, and the resulting balance during implementation.
 
 Describe the milestone in one or two sentences. For a booking application, it could be:
 
-> Record a booking payment and the business's fee in a Fragment ledger.
-> Your application shows the amount owed to the provider after that booking.
+> A customer can pay for a test booking through Fragment Checkout.
+> Once the sandbox Payment settles, the app shows how much the business owes the provider.
 
-Identify the existing screens, routes, or jobs involved. For a new project, propose a stack and application structure that supports this outcome.
 Resolve business assumptions that affect the milestone, and invite the user to correct the proposed goal.
 Keep the updated flow diagram visible when explaining these choices.
 Checkpoint: ask “Should I model these payment scenarios locally using these amounts and expected balances?” End the turn and wait.
@@ -402,20 +405,24 @@ Separate schema and ledger setup from application requests.
 
 Generate operations with `fragment gen-graphql --path <schema-file> --output <queries-file>`.
 Follow the SDK documentation for the project's language to generate its client.
-For a Fragment payment, use the Payment Type from the reviewed schema. Fragment posts its lifecycle entries automatically.
+Call `createPayment` on the backend with the Payment Type from the reviewed schema. Pass the returned `Payment` to the checkout page.
+On the page, render `Checkout` inside `PaymentElements` from `@fragment-dev/payment-elements`.
+Fragment posts ledger entries as the Payment moves through its lifecycle.
 Connect ordinary ledger entries, such as a seller allocation, to the relevant backend route or job.
 Use stable provider or business identifiers for idempotency so retries do not duplicate accounting.
 Amounts are integer minor units expressed as strings. Use the currency precision configured in the schema.
-Query account balances from Fragment and display them in the relevant application screens when applicable.
+Read the agreed balance from Fragment on the backend and display it on the chosen screen after settlement.
 Keep credentials on the server.
 
-Exercise only the approved application flow. Use sandbox payments for Fragment and trusted test confirmations for transfers handled by an existing provider.
+Exercise only the approved application flow.
 Keep refunds, disputes, and payouts in simulation when the application milestone only needs a balance view.
 
 ### Verify the result
 
-Run the project's relevant checks and exercise the agreed transaction flow against the hosted ledger.
-For a new example, label test actions so the user can repeat the agreed flow.
+Run the project's relevant checks. Make a sandbox card payment through Fragment Checkout on the agreed page.
+Verify the Fragment Payment ID, its `settled` status, and the balance shown to the user.
+Use trusted test confirmations from another provider only for separate movements that provider handles.
+For a standalone page, give the user the local start command and URL so they can repeat the payment.
 Verify the posted entry identifiers and queried account balances against the simulated outcome.
 Check intermediate balances when funds change ownership or availability.
 Repeat the same event and verify idempotency prevents duplicate entries or balance changes.
