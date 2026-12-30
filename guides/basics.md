@@ -2,8 +2,8 @@
 
 # Ledger Fundamentals
 
-A Fragment Schema defines accounts and entry types for your product's financial events.
-The ledger records those events and tracks balances. Recording an entry does not move money through a payment provider.
+A Fragment Schema defines how your product collects and pays out money.
+Each Payment Type specifies how Fragment records a payment from initiation through settlement. Ledger Entry types record events such as allocating an order.
 In MCP you edit the whole Schema as one JSON document. It has the same format as the API `storeSchema` input.
 
 ## Edit a Schema through MCP
@@ -33,105 +33,35 @@ Put the change in a new version of the type. [Schema evolution](https://fragment
 
 ## A complete small Schema
 
-This wallet Schema has a bank account, customer balances and fees.
-It has two entry types and one scenario. The other guides add fragments to a Schema like this one.
+The [complete Delivery Service Schema](https://fragment.dev/schemas/delivery-service.json) models a customer paying for a delivery.
+In the `Deliver an order` scenario, this declaration in `scenes[].payments` represents a $100 card payment.
 
-```json schema
+```json
 {
-  "key": "wallet",
-  "chartOfAccounts": {
-    "defaultCurrency": { "code": "USD" },
-    "defaultCurrencyMode": "single",
-    "defaultConsistencyConfig": { "totalBalanceUpdates": "strong" },
-    "accounts": [
-      {
-        "key": "assets",
-        "type": "asset",
-        "children": [{ "key": "banks", "children": [{ "key": "operating" }] }]
-      },
-      {
-        "key": "liabilities",
-        "type": "liability",
-        "children": [{ "key": "customers", "template": true }]
-      },
-      {
-        "key": "income",
-        "type": "income",
-        "children": [{ "key": "fees" }]
-      }
-    ]
-  },
-  "ledgerEntries": {
-    "types": [
-      {
-        "type": "customer_deposit",
-        "typeVersion": 1,
-        "lines": [
-          {
-            "key": "bank",
-            "account": { "path": "assets/banks/operating" },
-            "amount": "{{amount}}"
-          },
-          {
-            "key": "customer",
-            "account": { "path": "liabilities/customers:{{customer_id}}" },
-            "amount": "{{amount}}"
-          }
-        ]
-      },
-      {
-        "type": "customer_withdrawal",
-        "typeVersion": 1,
-        "lines": [
-          {
-            "key": "bank",
-            "account": { "path": "assets/banks/operating" },
-            "amount": "-{{amount}} + {{fee}}"
-          },
-          {
-            "key": "customer",
-            "account": { "path": "liabilities/customers:{{customer_id}}" },
-            "amount": "-{{amount}}"
-          },
-          {
-            "key": "fee",
-            "account": { "path": "income/fees" },
-            "amount": "{{fee}}"
-          }
-        ]
-      }
-    ]
-  },
-  "scenes": [
-    {
-      "name": "Deposit then withdraw",
-      "events": [
-        {
-          "eventType": "entry",
-          "description": "The customer deposits $100",
-          "entry": {
-            "type": "customer_deposit",
-            "typeVersion": 1,
-            "parameters": { "customer_id": "customer", "amount": "10000" }
-          }
-        },
-        {
-          "eventType": "entry",
-          "description": "The customer withdraws $30 and pays a $1 fee",
-          "entry": {
-            "type": "customer_withdrawal",
-            "typeVersion": 1,
-            "parameters": {
-              "customer_id": "customer",
-              "amount": "3000",
-              "fee": "100"
-            }
-          }
-        }
-      ]
-    }
-  ]
+  "ik": "order-1-1",
+  "type": "order_payment",
+  "typeVersion": 1,
+  "parameters": { "amount": "10000" },
+  "entity": "customer"
 }
+```
+
+1. `order_payment` settles into `assets/cash/payments` after fees.
+2. `allocate_order` assigns $70 to the merchant, $15 to the driver, $5 to tax, and $10 to delivery service revenue.
+3. `pay_merchant`, `pay_driver`, and `pay_tax` model the three ACH payouts.
+
+To start a project from this Schema, call `create_project` in a payments-enabled workspace with these arguments.
+
+```json
+{ "schemaKey": "delivery-service-example", "example": "delivery-service" }
+```
+
+For an existing project, call `select_project` first. Read the full project JSON with `export_schema` and `source: "draft"`. Locally, simulate step 3 to see the merchant's $70 balance after allocation.
+
+```bash
+curl -fsSLo delivery-service.json https://fragment.dev/schemas/delivery-service.json
+fragment verify-schema --path delivery-service.json
+fragment simulate-scenario --path delivery-service.json --scenario "Deliver an order" --step 3
 ```
 
 Only `key` and `chartOfAccounts` are required. Optional top-level keys are `name`, `ledgerEntries`, `payments`, `scenes`, `flow` and `consistencyConfig`.
@@ -149,20 +79,19 @@ Choose the type from the platform's perspective:
 | Income    | Revenue earned by the platform        | Fees, commissions, interest                             |
 | Expense   | Costs incurred by the platform        | Processing costs, cashback, bad debt                    |
 
-A customer deposit increases both cash and the amount owed to that customer.
-A seller balance is a liability because the platform owes that money to the seller.
-Accounts form a tree. Only a root account sets `type`, and its children inherit it.
+The merchant's balance is a liability because the delivery service owes that money to the merchant.
+These accounts come from the Delivery Service Schema. Only a root account sets `type`, and its children inherit it.
 
 ```text
 assets
-└─ banks
-   └─ operating
+└─ cash
+   └─ payments
 liabilities
-└─ sellers (template)
+└─ merchant
 income
-└─ fees
+└─ delivery-service-fees
 expense
-└─ processing
+└─ fragment-fees
 ```
 
 ## Template accounts
@@ -170,11 +99,22 @@ expense
 Regular accounts hold one shared balance. Template accounts create instances for individual customers, sellers, or other entities.
 Set `"template": true` on the account and give its key no parameter. Put the parameter after the colon in entry paths.
 
-| Location           | Example                                               |
-| ------------------ | ----------------------------------------------------- |
-| Account definition | `sellers`, with `template: true`, under `liabilities` |
-| Entry line         | `liabilities/sellers:{{seller_id}}`                   |
-| Runtime instance   | `liabilities/sellers:seller_a`                        |
+| Location           | Example                                                |
+| ------------------ | ------------------------------------------------------ |
+| Account definition | `merchant`, with `template: true`, under `liabilities` |
+| Entry line         | `liabilities/merchant:{{merchant_id}}`                 |
+| Runtime instance   | `liabilities/merchant:merchant_a`                      |
+
+The Delivery Service Schema pools merchant proceeds in `liabilities/merchant`.
+The account below belongs to a standalone example where each merchant has a separate balance.
+
+```json account
+{
+  "key": "liabilities",
+  "type": "liability",
+  "children": [{ "key": "orders" }, { "key": "merchant", "template": true }]
+}
+```
 
 Parameters never appear in account keys. Their names match the parameters supplied when posting an entry.
 Nested templates each take their own instance suffix in the path `assets/receivables/customer:{{customer_id}}/invoice:{{invoice_id}}`.
@@ -204,7 +144,7 @@ The [design methodology](https://fragment.dev/skills/mcp-guides/design-methodolo
 ## Entry types and amounts
 
 An entry type defines the lines posted together for one financial event.
-Each line has a `key`, an `account` path and an `amount`. The `customer_deposit` entry type above records a customer deposit with two lines.
+Each line has a `key`, an `account` path and an `amount`. The Delivery Service Schema uses `allocate_order` to divide the proceeds after a payment settles.
 
 Amounts are integer minor units expressed as strings.
 Currency precision determines their display value. For USD, `"10000"` means $100.00.
@@ -216,23 +156,25 @@ Currency precision determines their display value. For USD, `"10000"` means $100
 | `{{amount}} - {{fee}}` | Subtract a parameterized fee    |
 
 Entry types also support `description`, `tags` and `conditions`.
-Remove a description by deleting the `description` key. Use tags for business references shared across entries, such as an order or transfer ID:
+Remove a description by deleting the `description` key.
+Use tags for business references shared across entries or payments, such as an order or transfer ID.
+In the standalone example, `allocate_merchant_share` credits the balance for `merchant_id` and tags the entry with `order_id`.
 
 ```json entry
 {
-  "type": "order_paid",
+  "type": "allocate_merchant_share",
   "typeVersion": 1,
-  "description": "Order {{order_id}} paid",
+  "description": "Allocate the merchant share for order {{order_id}}",
   "tags": [{ "key": "order_id", "value": "{{order_id}}" }],
   "lines": [
     {
-      "key": "bank",
-      "account": { "path": "assets/banks/operating" },
-      "amount": "{{amount}}"
+      "key": "order",
+      "account": { "path": "liabilities/orders" },
+      "amount": "-{{amount}}"
     },
     {
-      "key": "customer",
-      "account": { "path": "liabilities/customers:{{customer_id}}" },
+      "key": "merchant",
+      "account": { "path": "liabilities/merchant:{{merchant_id}}" },
       "amount": "{{amount}}"
     }
   ]
@@ -274,7 +216,7 @@ Transfer:
   liabilities/customers:{{receiver_id}}   {{amount}}
 ```
 
-Fees require an income line. In the `customer_withdrawal` entry type above, the customer loses the full amount and the bank sends the amount less the fee:
+When the platform earns a withdrawal fee, it records an income line. The customer's balance falls by the full amount. The bank sends the amount less the fee.
 
 ```text
 Check: (-amount + fee) - (-amount) = fee - 0
@@ -296,7 +238,7 @@ Keep the Schema and its scenarios together during review.
 | CLI         | `fragment verify-schema --path <schema-file>` | `fragment print-schema` and `fragment simulate-scenario`, each with `--path <schema-file>` |
 | MCP         | `verify_schema`                               | `export_schema`, `get_scenario`, and `get_balances_at_step`                                |
 
-A scenario is an entry in `scenes`. Each event names an entry type and supplies its parameters.
+Each scenario in `scenes` lists its events in execution order. An entry event supplies an entry type and parameters. A payment event names a declared payment and a lifecycle event such as `settled`.
 `get_balances_at_step` takes `schemaKey`, `scenarioId`, an optional 1-based `stepIndex` and an optional `accountPath` prefix.
 The [scenario-testing section](https://fragment.dev/skills/mcp-guides/design-methodology.md#testing-with-scenarios) shows a full scenario and how to read its results.
 For application integration, follow the [coding-agent quickstart](https://fragment.dev/skills/quickstart.md).

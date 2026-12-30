@@ -154,7 +154,7 @@ For the CLI workflow, follow the canonical quickstart instead.
 
 This wallet uses an external provider for deposits and withdrawals. The following accounts and entry types record that provider’s transfers.
 The withdrawal has a postcondition that rejects an overdraft. Save them together with the scenario in the next section.
-They assume `chartOfAccounts.defaultConsistencyConfig` sets `totalBalanceUpdates` to `strong`, as in the wallet Schema in [Ledger Fundamentals](https://fragment.dev/skills/mcp-guides/basics.md#a-complete-small-schema).
+They assume `chartOfAccounts.defaultConsistencyConfig` sets `totalBalanceUpdates` to `strong`, as in the Delivery Service Schema in [Ledger Fundamentals](https://fragment.dev/skills/mcp-guides/basics.md#a-complete-small-schema).
 
 ```json account
 {
