@@ -29,7 +29,7 @@ A scenario ID changes on every save. Call `get_scenario` without arguments after
 
 `deploy_project` rejects a change to an entry type version or Payment type version that is already deployed.
 Call `export_schema` with `source: "deployed"` and copy that version back into the draft unchanged.
-Put the change in a new version of the type. [Schema evolution](https://fragment.dev/skills/mcp-guides/schema-evolution.md) shows how.
+Put the change in a new version of the type. [Schema evolution](schema-evolution.md) shows how.
 
 ## A complete small Schema
 
@@ -139,7 +139,7 @@ Use nesting when the product needs balances at each level:
 }
 ```
 
-The [design methodology](https://fragment.dev/skills/mcp-guides/design-methodology.md) covers account structure and modeling decisions.
+The [design methodology](design-methodology.md) covers account structure and modeling decisions.
 
 ## Entry types and amounts
 
@@ -182,7 +182,7 @@ In the standalone example, `allocate_merchant_share` credits the balance for `me
 ```
 
 Conditions reject entries when required balances do not hold.
-See [consistency and conditions](https://fragment.dev/skills/mcp-guides/consistency.md) for preconditions, postconditions, and balance consistency.
+See [consistency and conditions](consistency.md) for preconditions, postconditions, and balance consistency.
 Do not add `groups` to a Schema saved through MCP. Use tags instead.
 
 ## Balance each entry
@@ -240,10 +240,10 @@ Keep the Schema and its scenarios together during review.
 
 Each scenario in `scenes` lists its events in execution order. An entry event supplies an entry type and parameters. A payment event names a declared payment and a lifecycle event such as `settled`.
 `get_balances_at_step` takes `schemaKey`, `scenarioId`, an optional 1-based `stepIndex` and an optional `accountPath` prefix.
-The [scenario-testing section](https://fragment.dev/skills/mcp-guides/design-methodology.md#testing-with-scenarios) shows a full scenario and how to read its results.
-For application integration, follow the [coding-agent quickstart](https://fragment.dev/skills/quickstart.md).
+The [scenario-testing section](design-methodology.md#testing-with-scenarios) shows a full scenario and how to read its results.
+For application integration, follow the [coding-agent quickstart](../SKILL.md).
 
-For a payment scenario, `verify_schema.valid` and `errors` describe the Schema and its Flow. Inspect `scenarioErrors` for individual steps, even when the schema has no Flow. A deliberately rejected refund can coexist with a valid Schema. Use `get_balances_at_step` to check that the rejection preserved balances. [Payment Scenarios](https://fragment.dev/skills/mcp-guides/payment-scenarios.md)
+For a payment scenario, `verify_schema.valid` and `errors` describe the Schema and its Flow. Inspect `scenarioErrors` for individual steps, even when the schema has no Flow. A deliberately rejected refund can coexist with a valid Schema. Use `get_balances_at_step` to check that the rejection preserved balances. [Payment Scenarios](payment-scenarios.md)
 
 ## Add a Payment type
 

@@ -244,4 +244,4 @@ The return entry posts to `assets/users:{{user_id}}/spent`, so the credit card a
 3. Set `totalBalanceUpdates` to `strong` in the `consistencyConfig` of the `available` account.
 4. Add each entry type to `ledgerEntries.types` with its `lines` and `conditions`.
 5. Send the whole document to `save_schema_draft`, then call `verify_schema`.
-6. Add a scenario to `scenes`, as in the [design methodology](https://fragment.dev/skills/mcp-guides/design-methodology.md#testing-with-scenarios), and read its balances with `get_balances_at_step`.
+6. Add a scenario to `scenes`, as in the [design methodology](design-methodology.md#testing-with-scenarios), and read its balances with `get_balances_at_step`.

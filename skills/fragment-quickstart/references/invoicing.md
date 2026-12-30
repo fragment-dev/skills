@@ -244,4 +244,4 @@ Pay the merchant before the buyer pays, taking a discount:
 Use tags to track the invoice lifecycle (query all entries for a given invoice) and to categorize by business flow.
 The `invoice_sent` entry type above carries `invoice` and `flow` tags.
 Add the same `invoice` tag to the other entry types of the lifecycle.
-See the [reconciliation guide](https://fragment.dev/skills/mcp-guides/reconciliation.md#tags-for-querying) for more on tags.
+See the [reconciliation guide](reconciliation.md#tags-for-querying) for more on tags.

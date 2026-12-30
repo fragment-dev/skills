@@ -1,3 +1,8 @@
+---
+name: fragment-design-methodology
+description: "Choose Payment Types for Fragment transfers and ledger entries for external providers. Verify the resulting balances in a scenario."
+---
+
 <!-- Generated from libs/designer-mcp-protocol/guides/. -->
 
 # Schema Design Methodology
