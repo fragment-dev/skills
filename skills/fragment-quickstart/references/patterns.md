@@ -3,12 +3,12 @@
 # Ledger Design Principles
 
 Use these principles to choose the accounting structure for the user's agreed flow.
-Start with the [fundamentals](https://fragment.dev/skills/mcp-guides/basics.md) for account types and balancing.
-The [design methodology](https://fragment.dev/skills/mcp-guides/design-methodology.md) explains how to build and test one flow with the user.
+Start with the [fundamentals](basics.md) for account types and balancing.
+The [design methodology](design-methodology.md) explains how to build and test one flow with the user.
 
 ## Example schemas by use case
 
-The [example schema catalog](https://fragment.dev/skills/mcp-guides/example-schemas.md) lists complete schemas for marketplaces, insurance billing, property accounting, and other use cases.
+The [example schema catalog](example-schemas.md) lists complete schemas for marketplaces, insurance billing, property accounting, and other use cases.
 Each example includes accounts, entry types, and scenarios showing how the accounting works.
 Use the catalog to find a relevant starting point, then adapt only the definitions needed for the agreed flow.
 
@@ -20,9 +20,9 @@ Fees earned by the platform belong in income accounts.
 
 | Question                               | Accounting idea                                          | Read more                                                                                      |
 | -------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Where is the money held?               | Bank, processor, or other custody asset                  | [Reconciliation and linked accounts](https://fragment.dev/skills/mcp-guides/reconciliation.md) |
-| Who is owed money?                     | Customer balances, seller payables, or other liabilities | [Account types](https://fragment.dev/skills/mcp-guides/basics.md#choose-account-types)         |
-| What has the platform earned or spent? | Income and expense accounts                              | [Revenue recognition](https://fragment.dev/skills/mcp-guides/revenue-recognition.md)           |
+| Where is the money held?               | Bank, processor, or other custody asset                  | [Reconciliation and linked accounts](reconciliation.md) |
+| Who is owed money?                     | Customer balances, seller payables, or other liabilities | [Account types](basics.md#choose-account-types)         |
+| What has the platform earned or spent? | Income and expense accounts                              | [Revenue recognition](revenue-recognition.md)           |
 
 ## Customer Balance Structure
 
@@ -58,8 +58,8 @@ The same structure as Schema JSON, to add to `chartOfAccounts.accounts`:
 ```
 
 Choose the nesting from the balances the product needs to query or authorize against.
-See [account structure](https://fragment.dev/skills/mcp-guides/design-methodology.md#deep-nesting-vs-flat-structures) for hierarchy choices.
-See [consistency and conditions](https://fragment.dev/skills/mcp-guides/consistency.md) for enforcing spending rules on those balances.
+See [account structure](design-methodology.md#deep-nesting-vs-flat-structures) for hierarchy choices.
+See [consistency and conditions](consistency.md) for enforcing spending rules on those balances.
 
 ## Clearing / Pending Transactions
 
@@ -74,7 +74,7 @@ A clearing balance represents an outstanding receivable or payable and returns t
 
 Settlement and availability can happen at different times.
 Making funds available before settlement exposes the platform to failed-payment risk.
-Use [reconciliation](https://fragment.dev/skills/mcp-guides/reconciliation.md) for external transaction matching and event-versus-bank entries.
+Use [reconciliation](reconciliation.md) for external transaction matching and event-versus-bank entries.
 
 ## Budget Reservations
 
@@ -89,25 +89,25 @@ Separate available and reserved balances so commitments reduce what remains spen
 
 Use nonnegative conditions to prevent overspending.
 An `eq 0` postcondition requires a reservation to be fully consumed or returned.
-The [consistency guide](https://fragment.dev/skills/mcp-guides/consistency.md#entry-conditions-prepostconditions) covers the configuration and condition rules.
+The [consistency guide](consistency.md#entry-conditions-prepostconditions) covers the configuration and condition rules.
 
 ## Choose consistency for product decisions
 
 Balances used to approve spending need consistency guarantees and entry conditions that enforce the product's rules.
 Reporting balances can have different throughput and freshness needs.
-Use [Consistency Configuration](https://fragment.dev/skills/mcp-guides/consistency.md) to choose balance, line, and condition settings.
+Use [Consistency Configuration](consistency.md) to choose balance, line, and condition settings.
 
 ## Keep currencies distinct
 
 Balance each entry independently for each currency.
 Conversions require accounting for what is owed and held on both sides of the exchange.
-Use [Multi-Currency and Custom Currencies](https://fragment.dev/skills/mcp-guides/multi-currency.md) for currency modes, custom assets, and FX exposure.
+Use [Multi-Currency and Custom Currencies](multi-currency.md) for currency modes, custom assets, and FX exposure.
 
 ## Separate earning from cash settlement
 
 Earning a fee and moving that cash into an operating account are separate events.
 Track unsettled and settled revenue when the product needs to know which earnings still require a cash movement.
-Use [Revenue Recognition](https://fragment.dev/skills/mcp-guides/revenue-recognition.md) for the pending/settled structure and periodic sweeps.
+Use [Revenue Recognition](revenue-recognition.md) for the pending/settled structure and periodic sweeps.
 
 ## Apply business-specific details
 
@@ -116,11 +116,11 @@ Use the following guides for their detailed account structures and entry example
 
 | Need                                                   | Guide                                                                                |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Card authorization, capture, settlement, or returns    | [Card Issuing Pattern](https://fragment.dev/skills/mcp-guides/card-issuing.md)       |
-| Receivables, invoice payments, advances, or write-offs | [B2B Invoicing and Receivables](https://fragment.dev/skills/mcp-guides/invoicing.md) |
-| Complete schemas for different business use cases      | [Example schema catalog](https://fragment.dev/skills/mcp-guides/example-schemas.md)  |
+| Card authorization, capture, settlement, or returns    | [Card Issuing Pattern](card-issuing.md)       |
+| Receivables, invoice payments, advances, or write-offs | [B2B Invoicing and Receivables](invoicing.md) |
+| Complete schemas for different business use cases      | [Example schema catalog](example-schemas.md)  |
 
-A Fragment [Payment Type](https://fragment.dev/skills/mcp-guides/design-methodology.md#choose-a-fragment-payment-type) defines the entries that post during its lifecycle. When another provider executes the transfer, record its events with ordinary ledger entries.
+A Fragment [Payment Type](design-methodology.md#choose-a-fragment-payment-type) defines the entries that post during its lifecycle. When another provider executes the transfer, record its events with ordinary ledger entries.
 
 ## Review balances with the user
 
@@ -133,5 +133,5 @@ fragment print-schema --path <schema-file>
 fragment simulate-scenario --path <schema-file> --scenario "<scenario-name>" --step 1
 ```
 
-Use [scenario testing](https://fragment.dev/skills/mcp-guides/design-methodology.md#testing-with-scenarios) to compare intermediate balances with expectations.
+Use [scenario testing](design-methodology.md#testing-with-scenarios) to compare intermediate balances with expectations.
 Run `fragment print-schema --help` for printing options.

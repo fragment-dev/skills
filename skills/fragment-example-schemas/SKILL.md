@@ -1,3 +1,8 @@
+---
+name: fragment-example-schemas
+description: "The built-in example schemas, how to pick one for the user's business, and how to instantiate a project from it."
+---
+
 <!-- Generated from libs/designer-mcp-protocol/guides/. -->
 
 # Starting From an Example Use-Case Schema

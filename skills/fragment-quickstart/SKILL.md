@@ -151,7 +151,7 @@ Run the installer from the project root unless this project already has `fragmen
 For a new project, run it when you create the directory. If prompted, select your current coding agent and project scope.
 
 ```bash
-npx skills add fragment-dev/skills
+npx skills add fragment-dev/skills --skill fragment-quickstart
 ```
 
 Finish this stage with a short summary of:
@@ -245,21 +245,21 @@ If starting here, confirm those details first. Keep application changes for the 
 
 ### Reference guides
 
-The [guide index](https://fragment.dev/skills/mcp-guides.md) lists the available ledger-design references.
+The [guide index](references/_index.md) lists the available ledger-design references.
 Each guide has its own Markdown file. Read only the topics relevant to the user's funds flow.
 These guides include MCP tool examples; apply their accounting concepts using this quickstart's CLI workflow.
 
-- [Ledger fundamentals](https://fragment.dev/skills/mcp-guides/basics.md): Account types, template paths, entries, balancing, and amount expressions.
-- [Design methodology](https://fragment.dev/skills/mcp-guides/design-methodology.md): Model one funds flow and test expected balances with scenarios.
-- [Ledger design principles](https://fragment.dev/skills/mcp-guides/patterns.md): An overview of custody, obligations, balance states, and links to detailed design guides.
-- [Example schemas](https://fragment.dev/skills/mcp-guides/example-schemas.md): Choose a starting schema from the template library.
-- [Consistency](https://fragment.dev/skills/mcp-guides/consistency.md): Strong and eventual consistency for balances, lines, and conditions.
-- [Multi-currency](https://fragment.dev/skills/mcp-guides/multi-currency.md): Multiple currencies, custom assets, foreign exchange, and balancing per currency.
-- [Schema evolution](https://fragment.dev/skills/mcp-guides/schema-evolution.md): Version entry types, manage account lifecycles, and migrate historical data.
-- [Reconciliation](https://fragment.dev/skills/mcp-guides/reconciliation.md): Link external financial accounts and reconcile transactions.
-- [Card issuing](https://fragment.dev/skills/mcp-guides/card-issuing.md): Authorization holds, captures, settlement, and returns.
-- [Invoicing](https://fragment.dev/skills/mcp-guides/invoicing.md): Receivables, invoice aging, merchant advances, and write-offs.
-- [Revenue recognition](https://fragment.dev/skills/mcp-guides/revenue-recognition.md): Pending and earned revenue, with periodic revenue sweeps.
+- [Ledger fundamentals](references/basics.md): Account types, template paths, entries, balancing, and amount expressions.
+- [Design methodology](references/design-methodology.md): Model one funds flow and test expected balances with scenarios.
+- [Ledger design principles](references/patterns.md): An overview of custody, obligations, balance states, and links to detailed design guides.
+- [Example schemas](references/example-schemas.md): Choose a starting schema from the template library.
+- [Consistency](references/consistency.md): Strong and eventual consistency for balances, lines, and conditions.
+- [Multi-currency](references/multi-currency.md): Multiple currencies, custom assets, foreign exchange, and balancing per currency.
+- [Schema evolution](references/schema-evolution.md): Version entry types, manage account lifecycles, and migrate historical data.
+- [Reconciliation](references/reconciliation.md): Link external financial accounts and reconcile transactions.
+- [Card issuing](references/card-issuing.md): Authorization holds, captures, settlement, and returns.
+- [Invoicing](references/invoicing.md): Receivables, invoice aging, merchant advances, and write-offs.
+- [Revenue recognition](references/revenue-recognition.md): Pending and earned revenue, with periodic revenue sweeps.
 - [CLI manual](https://fragment.dev/api-reference/ledger-cli-commands): Installation, authentication, and command options.
 
 ### Define the Payment Types
@@ -285,7 +285,7 @@ For new Payment Types in this example, set `payment.amount` to `"{{amount}}"` an
 
 The top-level `flow` alongside `scenes` defines the diagram shared by all scenarios. Adapt its cash accounts and entities to the user's flow.
 Use the exact asset account paths where cash moves. In this marketplace example, cash enters the Payment Account at settlement.
-Give each external party a unique key, a display name, and a `sender` or `receiver` relationship. [Funds Flows](https://fragment.dev/skills/mcp-guides/flows.md)
+Give each external party a unique key, a display name, and a `sender` or `receiver` relationship. [Funds Flows](references/flows.md)
 
 ```json
 {
@@ -301,7 +301,7 @@ Give each external party a unique key, a display name, and a `sender` or `receiv
 
 Give each scenario in `scenes` a unique name and its own funding steps. Every scenario starts at zero.
 Declare each payment once in `scenes[].payments` with its `ik`, `type`, and `parameters`. Use distinct payment keys and express amounts as integer minor units in strings.
-Set `entity` on the payment declaration to the payer's or recipient's key. Its lifecycle events inherit the counterparty. [Payment Scenarios](https://fragment.dev/skills/mcp-guides/payment-scenarios.md)
+Set `entity` on the payment declaration to the payer's or recipient's key. Its lifecycle events inherit the counterparty. [Payment Scenarios](references/payment-scenarios.md)
 
 Write `scenes[].events` in execution order. Give every event a plain-language `description`.
 A lifecycle event uses `eventType: "payment"` and a `payment` object with the declared `ik` and `event`.

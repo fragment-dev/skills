@@ -1,3 +1,8 @@
+---
+name: fragment-payment-scenarios
+description: "Model card collections, ACH payouts, refunds and disputes in a draft. Inspect payment state, balances and rejected steps through MCP."
+---
+
 <!-- Generated from libs/designer-mcp-protocol/guides/. -->
 
 # Payment Scenarios
