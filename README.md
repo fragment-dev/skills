@@ -11,7 +11,7 @@ npx skills add fragment-dev/skills --list
 npx skills add fragment-dev/skills
 ```
 
-For a first integration, install the quickstart. Its `references/` folder includes the ledger design guides.
+For a first integration, install the quickstart.
 
 ```sh
 npx skills add fragment-dev/skills --skill fragment-quickstart
