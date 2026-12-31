@@ -1,0 +1,20 @@
+version: 1
+mode: enforce
+rules:
+  - purpose: "Claude approves when its review passes. Otherwise a change takes one person besides the authors."
+    paths: ["**"]
+    verdict:
+      claude: comments
+      seats: [{ count: 1, from: [humans, "!pr/authors"] }]
+    findings:
+      resolution:
+        claude/code_review: humans
+    override:
+      - if: "pr/opened_by = humans AND claude/code_review = pass"
+        verdict: { claude: approves, seats: 0 }
+  - purpose: "A change to the approval policy, review instructions or CI takes one person besides the authors."
+    paths: ["**/.claude/**", ".github/**", "**/REVIEW.md"]
+    nested: inherit
+    verdict:
+      claude: comments
+      seats: [{ count: 1, from: [humans, "!pr/authors"] }]
